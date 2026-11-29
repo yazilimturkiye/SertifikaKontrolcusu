@@ -47,8 +47,6 @@ namespace CertificateChecker
             CAChecker_toolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             toolStripMenuItem_Tools = new System.Windows.Forms.ToolStripMenuItem();
             toolStripMenuItem_CSR = new System.Windows.Forms.ToolStripMenuItem();
-            toolStripMenuItem_Compare = new System.Windows.Forms.ToolStripMenuItem();
-            toolStripMenuItem_Converter = new System.Windows.Forms.ToolStripMenuItem();
             toolStripMenuItem_Help = new System.Windows.Forms.ToolStripMenuItem();
             officalWebSite_ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             github_ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -132,6 +130,7 @@ namespace CertificateChecker
             ExitApp_toolStripMenuItem.Name = "ExitApp_toolStripMenuItem";
             ExitApp_toolStripMenuItem.Size = new System.Drawing.Size(101, 24);
             ExitApp_toolStripMenuItem.Text = "Exit";
+            ExitApp_toolStripMenuItem.Click += ExitApp_toolStripMenuItem_Click;
             // 
             // toolStripMenuItem_Verification
             // 
@@ -170,7 +169,7 @@ namespace CertificateChecker
             // 
             // toolStripMenuItem_Tools
             // 
-            toolStripMenuItem_Tools.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { toolStripMenuItem_CSR, toolStripMenuItem_Compare, toolStripMenuItem_Converter });
+            toolStripMenuItem_Tools.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { toolStripMenuItem_CSR });
             toolStripMenuItem_Tools.Name = "toolStripMenuItem_Tools";
             toolStripMenuItem_Tools.Size = new System.Drawing.Size(55, 24);
             toolStripMenuItem_Tools.Text = "Tools";
@@ -180,18 +179,6 @@ namespace CertificateChecker
             toolStripMenuItem_CSR.Name = "toolStripMenuItem_CSR";
             toolStripMenuItem_CSR.Size = new System.Drawing.Size(236, 24);
             toolStripMenuItem_CSR.Text = "Create CSR Request";
-            // 
-            // toolStripMenuItem_Compare
-            // 
-            toolStripMenuItem_Compare.Name = "toolStripMenuItem_Compare";
-            toolStripMenuItem_Compare.Size = new System.Drawing.Size(236, 24);
-            toolStripMenuItem_Compare.Text = "Compare Certificate";
-            // 
-            // toolStripMenuItem_Converter
-            // 
-            toolStripMenuItem_Converter.Name = "toolStripMenuItem_Converter";
-            toolStripMenuItem_Converter.Size = new System.Drawing.Size(236, 24);
-            toolStripMenuItem_Converter.Text = "Certificate Converter";
             // 
             // toolStripMenuItem_Help
             // 
@@ -264,9 +251,6 @@ namespace CertificateChecker
         private System.Windows.Forms.ImageList ımageList1;
         private System.Windows.Forms.Label Label_Baslik;
         private System.Windows.Forms.Label Label_AltBaslik;
-        private System.Windows.Forms.TextBox textBox8;
-        private System.Windows.Forms.Label label15;
-        private System.Windows.Forms.TextBox textBox11;
         private System.Windows.Forms.ToolTip toolTip1;
         private System.Windows.Forms.MenuStrip menuStrip1;
         private System.Windows.Forms.ToolStripMenuItem toolStripMenuItem_App;
@@ -279,17 +263,11 @@ namespace CertificateChecker
         private System.Windows.Forms.ImageList ımageList2;
         private System.Windows.Forms.ToolStripSeparator toolStripSeparator1;
         private System.Windows.Forms.ToolStripMenuItem ExitApp_toolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem CSRGenerator_toolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem CONVERTER_toolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem COMPARE_toolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem CAChecker_toolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem toolStripMenuItem_CSR;
         private System.Windows.Forms.Panel panel_main;
         private System.Windows.Forms.ToolStripMenuItem FILE_toolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem SSLTLS_toolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem PEM_toolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem toolStripMenuItem_Compare;
-        private System.Windows.Forms.ToolStripMenuItem toolStripMenuItem_Converter;
-        private System.Windows.Forms.ToolStripMenuItem OPENCert_toolStripMenuItem;
     }
 }

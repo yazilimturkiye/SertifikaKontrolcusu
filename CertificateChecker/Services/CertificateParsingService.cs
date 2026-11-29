@@ -1,4 +1,4 @@
-﻿using System;
+﻿using System; //yazilimturkiye.com 03.07.2021 Tüm hakları saklıdır.
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -12,11 +12,9 @@ namespace CertificateChecker.Services
 {
     public class CertificateParsingService
     {
-        public CertificateDetails Parse(X509Certificate2 cert)
+        public CertificateDetails Parse(X509Certificate2 cert) // Sertifika ayrıştırma metodu ------------------------------------------------------
         {
-            if (cert == null)
-                throw new ArgumentNullException(nameof(cert));
-
+            if (cert == null)throw new ArgumentNullException(nameof(cert));
             var details = new CertificateDetails
             {
                 Certificate = cert,
@@ -41,7 +39,7 @@ namespace CertificateChecker.Services
             details.SanText = ParseSAN(cert, details.SubjectAlternativeNames);
             return details;
         }
-        private string SafeGet(Func<string> getter)
+        private string SafeGet(Func<string> getter) // Güvenli getirme metodu, hata durumunda hata mesajını döndürür. ------------------------------------------------------
         {
             try
             {
@@ -53,7 +51,7 @@ namespace CertificateChecker.Services
             }
         }
 
-        private string GetBasicConstraints(X509Certificate2 cert)
+        private string GetBasicConstraints(X509Certificate2 cert) // Temel kısıtlamaları alma metodu ------------------------------------------------------
         {
             foreach (var extension in cert.Extensions)
             {
@@ -67,8 +65,7 @@ namespace CertificateChecker.Services
             }
             return "No constraints found in certificate.";
         }
-
-        private string GetKeyUsage(X509Certificate2 cert)
+        private string GetKeyUsage(X509Certificate2 cert) // Anahtar kullanımını alma metodu ------------------------------------------------------
         {
             foreach (var extension in cert.Extensions)
             {
@@ -102,7 +99,7 @@ namespace CertificateChecker.Services
             }
             return "Not Found";
         }
-        private string GetKeySize(X509Certificate2 cert)
+        private string GetKeySize(X509Certificate2 cert) // Anahtar boyutunu alma metodu ------------------------------------------------------
         {
             using (RSA rsa = cert.GetRSAPublicKey())
             {
@@ -116,8 +113,7 @@ namespace CertificateChecker.Services
             }
             return "Not Found";
         }
-
-        private string GetSubjectKeyIdentifier(X509Certificate2 cert)
+        private string GetSubjectKeyIdentifier(X509Certificate2 cert) // Konu anahtar tanımlayıcısını alma metodu ------------------------------------------------------
         {
             foreach (System.Security.Cryptography.X509Certificates.X509Extension extension in cert.Extensions)
             {
@@ -136,21 +132,18 @@ namespace CertificateChecker.Services
             }
             return "Not Found";
         }
-        private string GetAuthorityKeyIdentifier(X509Certificate2 cert)
+        private string GetAuthorityKeyIdentifier(X509Certificate2 cert) // Yetki anahtar tanımlayıcısını alma metodu ------------------------------------------------------
         {
             foreach (System.Security.Cryptography.X509Certificates.X509Extension extension in cert.Extensions)
             {
                 if (extension.Oid?.Value == "2.5.29.35")
                 {
-                    // Mevcut uygulamadaki gösterim biçimi korunuyor.
-                    return BitConverter
-                        .ToString(extension.RawData)
-                        .Replace("-", "");
+                    return BitConverter.ToString(extension.RawData).Replace("-", "");
                 }
             }
             return "Not Found";
         }
-        private string GetCertificatePolicy(X509Certificate2 cert)
+        private string GetCertificatePolicy(X509Certificate2 cert) // Sertifika politikasını alma metodu ------------------------------------------------------
         {
             foreach (System.Security.Cryptography.X509Certificates.X509Extension extension in cert.Extensions)
             {
@@ -169,7 +162,7 @@ namespace CertificateChecker.Services
             }
             return "Not Found";
         }
-        private string ParseCRLAddresses(X509Certificate2 cert,List<string> urls)
+        private string ParseCRLAddresses(X509Certificate2 cert,List<string> urls) // CRL adreslerini ayrıştırma metodu ------------------------------------------------------
         {
             try
             {
@@ -203,7 +196,7 @@ namespace CertificateChecker.Services
                 return "Error: " + ex.Message;
             }
         }
-        private string ParseAIAAddresses(X509Certificate2 cert,List<string> urls)
+        private string ParseAIAAddresses(X509Certificate2 cert,List<string> urls) // AIA adreslerini ayrıştırma metodu ------------------------------------------------------
         {
             try
             {
@@ -236,7 +229,7 @@ namespace CertificateChecker.Services
                 return "Error: " + ex.Message;
             }
         }
-        private string ParseOCSPAddresses(X509Certificate2 cert,List<string> urls)
+        private string ParseOCSPAddresses(X509Certificate2 cert,List<string> urls) // OCSP adreslerini ayrıştırma metodu ------------------------------------------------------
         {
             try
             {
@@ -267,7 +260,7 @@ namespace CertificateChecker.Services
                 return "Error: " + ex.Message;
             }
         }
-        private string ParseEKU(X509Certificate2 cert,List<string> usages)
+        private string ParseEKU(X509Certificate2 cert,List<string> usages) // EKU (Extended Key Usage) ayrıştırma metodu ------------------------------------------------------
         {
             try
             {
@@ -289,7 +282,7 @@ namespace CertificateChecker.Services
                 return "Error: " + ex.Message;
             }
         }
-        private string GetEkuFriendlyName(string oid)
+        private string GetEkuFriendlyName(string oid) // EKU (Extended Key Usage) dostane isim alma metodu ------------------------------------------------------
         {
             switch (oid)
             {
@@ -311,7 +304,7 @@ namespace CertificateChecker.Services
                     return "Unknown Usage";
             }
         }
-        private string ParseSAN(X509Certificate2 cert,List<string> sanEntries)
+        private string ParseSAN(X509Certificate2 cert,List<string> sanEntries) // SAN (Subject Alternative Name) ayrıştırma metodu ------------------------------------------------------
         {
             try
             {

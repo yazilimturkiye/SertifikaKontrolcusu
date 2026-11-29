@@ -14,7 +14,7 @@ namespace CertificateChecker
         {
             Label_AltBaslik.Text = pageTitle;
         }
-        private void Form1_Load(object sender, EventArgs e)//form başlangıç.
+        private void Form1_Load(object sender, EventArgs e) // form başlangıç.
         {
             File_Verification_UserControl uc = new File_Verification_UserControl();
             panel_main.Controls.Clear();
@@ -25,7 +25,7 @@ namespace CertificateChecker
         {
             MessageBox.Show("Certificate Checker is a free and open-source tool for verifying digital certificates.\n\n" + "Built on the .NET platform with BouncyCastle, it helps users identify certificate details and validate their authenticity.\n\n" + "© 2021 yazilimturkiye.com – All rights reserved.\n\n" + "Visit our website for updates and support.\n\n" + "Version: 8.0.0", "About Certificate Checker", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        private void github_ToolStripMenuItem_Click(object sender, EventArgs e)
+        private void github_ToolStripMenuItem_Click(object sender, EventArgs e) //GitHub menü öğesi tıklandığında çalışacak metot.
         {
             try
             {
@@ -40,7 +40,7 @@ namespace CertificateChecker
                 MessageBox.Show("GitHub page could not be opened.\n\n" + ex.Message, "GitHub", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
-        private void officalWebSite_ToolStripMenuItem_Click(object sender, EventArgs e)
+        private void officalWebSite_ToolStripMenuItem_Click(object sender, EventArgs e) //Official Web Site menü öğesi tıklandığında çalışacak metot.
         {
             try
             {
@@ -76,12 +76,16 @@ namespace CertificateChecker
             uc.Dock = DockStyle.Fill;
             panel_main.Controls.Add(uc);
         }
-        private void CAChecker_toolStripMenuItem_Click(object sender, EventArgs e)
+        private void CAChecker_toolStripMenuItem_Click(object sender, EventArgs e) //CA Checker menü öğesi tıklandığında çalışacak metot.
         {
             CA_Verification_UserControl uc = new CA_Verification_UserControl();
             panel_main.Controls.Clear();
             uc.Dock = DockStyle.Fill;
             panel_main.Controls.Add(uc);
+        }
+        private void ExitApp_toolStripMenuItem_Click(object sender, EventArgs e) //Çıkış menü öğesi tıklandığında çalışacak metot.
+        {
+            Application.Exit();
         }
     }
 }

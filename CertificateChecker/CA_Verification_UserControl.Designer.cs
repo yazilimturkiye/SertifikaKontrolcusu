@@ -68,7 +68,11 @@
             label_CDP = new System.Windows.Forms.Label();
             label_AIA = new System.Windows.Forms.Label();
             groupBox_CertInfo1 = new System.Windows.Forms.GroupBox();
+            Button_CPS = new System.Windows.Forms.Button();
+            button_CRLFileView = new System.Windows.Forms.Button();
+            button_AIACertView = new System.Windows.Forms.Button();
             TextBox_Thumbprint = new System.Windows.Forms.TextBox();
+            button_OCSPCertView = new System.Windows.Forms.Button();
             label_Thumbprint = new System.Windows.Forms.Label();
             TextBox_Policy = new System.Windows.Forms.TextBox();
             label_SHA = new System.Windows.Forms.Label();
@@ -94,6 +98,7 @@
             Textbox_Algoritma = new System.Windows.Forms.TextBox();
             Textbox_Veren = new System.Windows.Forms.TextBox();
             Label_Veren = new System.Windows.Forms.Label();
+            toolTip1 = new System.Windows.Forms.ToolTip(components);
             groupBox_CertInfo2.SuspendLayout();
             tabControl1.SuspendLayout();
             tabPage1.SuspendLayout();
@@ -129,7 +134,7 @@
             tabControl1.Location = new System.Drawing.Point(6, 15);
             tabControl1.Name = "tabControl1";
             tabControl1.SelectedIndex = 0;
-            tabControl1.Size = new System.Drawing.Size(593, 628);
+            tabControl1.Size = new System.Drawing.Size(593, 572);
             tabControl1.TabIndex = 50;
             // 
             // tabPage1
@@ -143,7 +148,7 @@
             tabPage1.Location = new System.Drawing.Point(4, 29);
             tabPage1.Name = "tabPage1";
             tabPage1.Padding = new System.Windows.Forms.Padding(3);
-            tabPage1.Size = new System.Drawing.Size(585, 595);
+            tabPage1.Size = new System.Drawing.Size(585, 539);
             tabPage1.TabIndex = 0;
             tabPage1.Text = "Certificate Authorities";
             tabPage1.ToolTipText = "Displays the certificate chain from the end-entity certificate to the trusted root CA.";
@@ -176,6 +181,8 @@
             ımageList_Button1.Images.SetKeyName(7, "download.png");
             ımageList_Button1.Images.SetKeyName(8, "open.png");
             ımageList_Button1.Images.SetKeyName(9, "upload.png");
+            ımageList_Button1.Images.SetKeyName(10, "certificate.png");
+            ımageList_Button1.Images.SetKeyName(11, "recheck.png");
             // 
             // button_DeleteCA
             // 
@@ -227,7 +234,7 @@
             TreeView_CA.Font = new System.Drawing.Font("Century Gothic", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 0);
             TreeView_CA.Location = new System.Drawing.Point(3, 48);
             TreeView_CA.Name = "TreeView_CA";
-            TreeView_CA.Size = new System.Drawing.Size(579, 544);
+            TreeView_CA.Size = new System.Drawing.Size(579, 488);
             TreeView_CA.TabIndex = 28;
             TreeView_CA.AfterSelect += TreeView_CA_AfterSelect;
             // 
@@ -238,7 +245,7 @@
             tabPage2.Location = new System.Drawing.Point(4, 29);
             tabPage2.Name = "tabPage2";
             tabPage2.Padding = new System.Windows.Forms.Padding(3);
-            tabPage2.Size = new System.Drawing.Size(585, 595);
+            tabPage2.Size = new System.Drawing.Size(585, 539);
             tabPage2.TabIndex = 1;
             tabPage2.Text = "Verification Detail";
             tabPage2.ToolTipText = "Displays detailed certificate verification results.";
@@ -253,10 +260,11 @@
             listView_VerificationDetail.HeaderStyle = System.Windows.Forms.ColumnHeaderStyle.Nonclickable;
             listView_VerificationDetail.Location = new System.Drawing.Point(3, 3);
             listView_VerificationDetail.Name = "listView_VerificationDetail";
-            listView_VerificationDetail.Size = new System.Drawing.Size(579, 337);
+            listView_VerificationDetail.Size = new System.Drawing.Size(579, 533);
             listView_VerificationDetail.TabIndex = 0;
             listView_VerificationDetail.UseCompatibleStateImageBehavior = false;
             listView_VerificationDetail.View = System.Windows.Forms.View.Details;
+            listView_VerificationDetail.KeyDown += listView_VerificationDetail_KeyDown;
             // 
             // columnComponent
             // 
@@ -284,7 +292,7 @@
             tabPage3.Location = new System.Drawing.Point(4, 29);
             tabPage3.Name = "tabPage3";
             tabPage3.Padding = new System.Windows.Forms.Padding(3);
-            tabPage3.Size = new System.Drawing.Size(585, 595);
+            tabPage3.Size = new System.Drawing.Size(585, 539);
             tabPage3.TabIndex = 2;
             tabPage3.Text = "Security Analysis";
             tabPage3.UseVisualStyleBackColor = true;
@@ -298,10 +306,11 @@
             listView_SecurityAnalysis.HeaderStyle = System.Windows.Forms.ColumnHeaderStyle.Nonclickable;
             listView_SecurityAnalysis.Location = new System.Drawing.Point(3, 3);
             listView_SecurityAnalysis.Name = "listView_SecurityAnalysis";
-            listView_SecurityAnalysis.Size = new System.Drawing.Size(579, 337);
+            listView_SecurityAnalysis.Size = new System.Drawing.Size(579, 533);
             listView_SecurityAnalysis.TabIndex = 1;
             listView_SecurityAnalysis.UseCompatibleStateImageBehavior = false;
             listView_SecurityAnalysis.View = System.Windows.Forms.View.Details;
+            listView_SecurityAnalysis.KeyDown += listView_SecurityAnalysis_KeyDown;
             // 
             // columnHeader1
             // 
@@ -322,17 +331,19 @@
             // 
             Button_Result_Recheck.BackColor = System.Drawing.SystemColors.ButtonHighlight;
             Button_Result_Recheck.Enabled = false;
-            Button_Result_Recheck.ImageIndex = 4;
-            Button_Result_Recheck.Location = new System.Drawing.Point(83, 649);
+            Button_Result_Recheck.ImageIndex = 11;
+            Button_Result_Recheck.ImageList = ımageList_Button1;
+            Button_Result_Recheck.Location = new System.Drawing.Point(85, 589);
             Button_Result_Recheck.Name = "Button_Result_Recheck";
             Button_Result_Recheck.Size = new System.Drawing.Size(30, 30);
             Button_Result_Recheck.TabIndex = 48;
             Button_Result_Recheck.UseVisualStyleBackColor = false;
+            Button_Result_Recheck.Click += Button_Result_Recheck_Click;
             // 
             // PictureBox_Durum
             // 
             PictureBox_Durum.BackColor = System.Drawing.Color.Transparent;
-            PictureBox_Durum.Location = new System.Drawing.Point(93, 684);
+            PictureBox_Durum.Location = new System.Drawing.Point(61, 593);
             PictureBox_Durum.Name = "PictureBox_Durum";
             PictureBox_Durum.Size = new System.Drawing.Size(20, 20);
             PictureBox_Durum.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
@@ -344,7 +355,7 @@
             Label_Durum.AutoSize = true;
             Label_Durum.Font = new System.Drawing.Font("Century Gothic", 12F);
             Label_Durum.ForeColor = System.Drawing.Color.FromArgb(64, 64, 64);
-            Label_Durum.Location = new System.Drawing.Point(10, 649);
+            Label_Durum.Location = new System.Drawing.Point(6, 589);
             Label_Durum.Name = "Label_Durum";
             Label_Durum.Size = new System.Drawing.Size(56, 21);
             Label_Durum.TabIndex = 25;
@@ -354,12 +365,12 @@
             // 
             Textbox_Durum.BackColor = System.Drawing.SystemColors.Control;
             Textbox_Durum.Font = new System.Drawing.Font("Century Gothic", 11.25F);
-            Textbox_Durum.Location = new System.Drawing.Point(119, 649);
+            Textbox_Durum.Location = new System.Drawing.Point(119, 589);
             Textbox_Durum.Multiline = true;
             Textbox_Durum.Name = "Textbox_Durum";
             Textbox_Durum.ReadOnly = true;
             Textbox_Durum.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
-            Textbox_Durum.Size = new System.Drawing.Size(476, 60);
+            Textbox_Durum.Size = new System.Drawing.Size(476, 120);
             Textbox_Durum.TabIndex = 27;
             // 
             // button_ocsp_downloader
@@ -373,6 +384,7 @@
             button_ocsp_downloader.Size = new System.Drawing.Size(30, 30);
             button_ocsp_downloader.TabIndex = 42;
             button_ocsp_downloader.UseVisualStyleBackColor = false;
+            button_ocsp_downloader.Click += button_ocsp_downloader_Click;
             // 
             // button_aia_downloader
             // 
@@ -385,6 +397,7 @@
             button_aia_downloader.Size = new System.Drawing.Size(30, 30);
             button_aia_downloader.TabIndex = 41;
             button_aia_downloader.UseVisualStyleBackColor = false;
+            button_aia_downloader.Click += button_aia_downloader_Click;
             // 
             // button_crl_downloader
             // 
@@ -397,11 +410,12 @@
             button_crl_downloader.Size = new System.Drawing.Size(30, 30);
             button_crl_downloader.TabIndex = 40;
             button_crl_downloader.UseVisualStyleBackColor = false;
+            button_crl_downloader.Click += button_crl_downloader_Click;
             // 
             // pictureBox_OCSP
             // 
             pictureBox_OCSP.BackColor = System.Drawing.Color.Transparent;
-            pictureBox_OCSP.Location = new System.Drawing.Point(93, 685);
+            pictureBox_OCSP.Location = new System.Drawing.Point(57, 652);
             pictureBox_OCSP.Name = "pictureBox_OCSP";
             pictureBox_OCSP.Size = new System.Drawing.Size(20, 20);
             pictureBox_OCSP.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
@@ -411,7 +425,7 @@
             // pictureBox_AIA
             // 
             pictureBox_AIA.BackColor = System.Drawing.Color.Transparent;
-            pictureBox_AIA.Location = new System.Drawing.Point(93, 619);
+            pictureBox_AIA.Location = new System.Drawing.Point(57, 585);
             pictureBox_AIA.Name = "pictureBox_AIA";
             pictureBox_AIA.Size = new System.Drawing.Size(20, 20);
             pictureBox_AIA.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
@@ -421,7 +435,7 @@
             // pictureBox_CDP
             // 
             pictureBox_CDP.BackColor = System.Drawing.Color.Transparent;
-            pictureBox_CDP.Location = new System.Drawing.Point(93, 552);
+            pictureBox_CDP.Location = new System.Drawing.Point(57, 519);
             pictureBox_CDP.Name = "pictureBox_CDP";
             pictureBox_CDP.Size = new System.Drawing.Size(20, 20);
             pictureBox_CDP.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
@@ -499,7 +513,11 @@
             // 
             // groupBox_CertInfo1
             // 
+            groupBox_CertInfo1.Controls.Add(Button_CPS);
+            groupBox_CertInfo1.Controls.Add(button_CRLFileView);
+            groupBox_CertInfo1.Controls.Add(button_AIACertView);
             groupBox_CertInfo1.Controls.Add(TextBox_Thumbprint);
+            groupBox_CertInfo1.Controls.Add(button_OCSPCertView);
             groupBox_CertInfo1.Controls.Add(label_Thumbprint);
             groupBox_CertInfo1.Controls.Add(TextBox_Policy);
             groupBox_CertInfo1.Controls.Add(label_SHA);
@@ -544,6 +562,48 @@
             groupBox_CertInfo1.TabIndex = 53;
             groupBox_CertInfo1.TabStop = false;
             // 
+            // Button_CPS
+            // 
+            Button_CPS.BackColor = System.Drawing.SystemColors.ButtonHighlight;
+            Button_CPS.Enabled = false;
+            Button_CPS.FlatAppearance.BorderColor = System.Drawing.Color.Silver;
+            Button_CPS.Font = new System.Drawing.Font("Century Gothic", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 162);
+            Button_CPS.ForeColor = System.Drawing.SystemColors.ControlText;
+            Button_CPS.ImageIndex = 3;
+            Button_CPS.ImageList = ımageList_Button1;
+            Button_CPS.Location = new System.Drawing.Point(83, 423);
+            Button_CPS.Name = "Button_CPS";
+            Button_CPS.Size = new System.Drawing.Size(30, 30);
+            Button_CPS.TabIndex = 56;
+            Button_CPS.UseVisualStyleBackColor = false;
+            Button_CPS.Click += Button_CPS_Click;
+            // 
+            // button_CRLFileView
+            // 
+            button_CRLFileView.BackColor = System.Drawing.SystemColors.ButtonHighlight;
+            button_CRLFileView.Enabled = false;
+            button_CRLFileView.ImageIndex = 3;
+            button_CRLFileView.ImageList = ımageList_Button1;
+            button_CRLFileView.Location = new System.Drawing.Point(83, 547);
+            button_CRLFileView.Name = "button_CRLFileView";
+            button_CRLFileView.Size = new System.Drawing.Size(30, 30);
+            button_CRLFileView.TabIndex = 55;
+            button_CRLFileView.UseVisualStyleBackColor = false;
+            button_CRLFileView.Click += button_CRLFileView_Click;
+            // 
+            // button_AIACertView
+            // 
+            button_AIACertView.BackColor = System.Drawing.SystemColors.ButtonHighlight;
+            button_AIACertView.Enabled = false;
+            button_AIACertView.ImageIndex = 10;
+            button_AIACertView.ImageList = ımageList_Button1;
+            button_AIACertView.Location = new System.Drawing.Point(83, 613);
+            button_AIACertView.Name = "button_AIACertView";
+            button_AIACertView.Size = new System.Drawing.Size(30, 30);
+            button_AIACertView.TabIndex = 54;
+            button_AIACertView.UseVisualStyleBackColor = false;
+            button_AIACertView.Click += button_AIACertView_Click;
+            // 
             // TextBox_Thumbprint
             // 
             TextBox_Thumbprint.BackColor = System.Drawing.SystemColors.Control;
@@ -553,6 +613,19 @@
             TextBox_Thumbprint.ReadOnly = true;
             TextBox_Thumbprint.Size = new System.Drawing.Size(476, 26);
             TextBox_Thumbprint.TabIndex = 37;
+            // 
+            // button_OCSPCertView
+            // 
+            button_OCSPCertView.BackColor = System.Drawing.SystemColors.ButtonHighlight;
+            button_OCSPCertView.Enabled = false;
+            button_OCSPCertView.ImageIndex = 10;
+            button_OCSPCertView.ImageList = ımageList_Button1;
+            button_OCSPCertView.Location = new System.Drawing.Point(83, 679);
+            button_OCSPCertView.Name = "button_OCSPCertView";
+            button_OCSPCertView.Size = new System.Drawing.Size(30, 30);
+            button_OCSPCertView.TabIndex = 53;
+            button_OCSPCertView.UseVisualStyleBackColor = false;
+            button_OCSPCertView.Click += button_OCSPCertView_Click;
             // 
             // label_Thumbprint
             // 
@@ -911,5 +984,10 @@
         private System.Windows.Forms.Button button_ImportCA;
         private System.Windows.Forms.Button button_ExportCA;
         private System.Windows.Forms.ImageList ımageList_Button1;
+        private System.Windows.Forms.Button button_CRLFileView;
+        private System.Windows.Forms.Button button_AIACertView;
+        private System.Windows.Forms.Button button_OCSPCertView;
+        private System.Windows.Forms.Button Button_CPS;
+        private System.Windows.Forms.ToolTip toolTip1;
     }
 }

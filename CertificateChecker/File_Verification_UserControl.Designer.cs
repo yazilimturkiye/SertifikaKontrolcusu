@@ -762,6 +762,7 @@
             listView_SecurityAnalysis.TabIndex = 1;
             listView_SecurityAnalysis.UseCompatibleStateImageBehavior = false;
             listView_SecurityAnalysis.View = System.Windows.Forms.View.Details;
+            listView_SecurityAnalysis.KeyDown += listView_SecurityAnalysis_KeyDown;
             // 
             // columnHeader1
             // 
@@ -827,6 +828,7 @@
             button_CRLFileView.Size = new System.Drawing.Size(30, 30);
             button_CRLFileView.TabIndex = 52;
             button_CRLFileView.UseVisualStyleBackColor = false;
+            button_CRLFileView.Click += button_CRLFileView_Click;
             // 
             // button_AIACertView
             // 
@@ -839,6 +841,7 @@
             button_AIACertView.Size = new System.Drawing.Size(30, 30);
             button_AIACertView.TabIndex = 51;
             button_AIACertView.UseVisualStyleBackColor = false;
+            button_AIACertView.Click += button_AIACertView_Click;
             // 
             // button_OCSPCertView
             // 
@@ -1121,8 +1124,6 @@
             toolTip1.InitialDelay = 300;
             toolTip1.ReshowDelay = 100;
             toolTip1.ShowAlways = true;
-            toolTip1.ToolTipIcon = System.Windows.Forms.ToolTipIcon.Info;
-            toolTip1.ToolTipTitle = "Info";
             toolTip1.UseAnimation = false;
             toolTip1.UseFading = false;
             // 

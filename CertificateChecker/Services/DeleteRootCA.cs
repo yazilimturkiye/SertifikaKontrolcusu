@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System; //yazilimturkiye.com 03.07.2021 Tüm hakları saklıdır.
 using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
@@ -11,19 +10,15 @@ namespace CertificateChecker.Services
     {
         private readonly string _databasePath;
 
-        public DeleteRootCA()
+        public DeleteRootCA() // Constructor to initialize the database path ------------------------------------------------------
         {
-            _databasePath = Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory,
-                "Data",
-                "CertificateAuthority.db");
+            _databasePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Data","CertificateAuthority.db");
         }
 
-        public bool DeleteCertificate(int certificateId, out int deletedCount, out string errorMessage)
+        public bool DeleteCertificate(int certificateId, out int deletedCount, out string errorMessage) // Method to delete a certificate and its descendants from the database ------------------------------------------------------
         {
             deletedCount = 0;
             errorMessage = string.Empty;
-
             if (!File.Exists(_databasePath))
             {
                 errorMessage = "CA database could not be found.";
@@ -31,8 +26,7 @@ namespace CertificateChecker.Services
             }
             try
             {
-                using (var connection = new SQLiteConnection(
-                    "Data Source=" + _databasePath + ";Version=3;"))
+                using (var connection = new SQLiteConnection("Data Source=" + _databasePath + ";Version=3;"))
                 {
                     connection.Open();
                     using (var transaction = connection.BeginTransaction())

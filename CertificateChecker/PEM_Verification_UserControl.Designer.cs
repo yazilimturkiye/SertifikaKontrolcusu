@@ -31,8 +31,11 @@
             components = new System.ComponentModel.Container();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(PEM_Verification_UserControl));
             groupBox_CertInfo2 = new System.Windows.Forms.GroupBox();
-            Button_Result_Recheck = new System.Windows.Forms.Button();
+            button_CRLFileView = new System.Windows.Forms.Button();
             ImageList_Buttons1 = new System.Windows.Forms.ImageList(components);
+            button_AIACertView = new System.Windows.Forms.Button();
+            button_OCSPCertView = new System.Windows.Forms.Button();
+            Button_Result_Recheck = new System.Windows.Forms.Button();
             tabControl1 = new System.Windows.Forms.TabControl();
             tabPage1 = new System.Windows.Forms.TabPage();
             Label_TotalChain = new System.Windows.Forms.Label();
@@ -118,6 +121,9 @@
             // 
             // groupBox_CertInfo2
             // 
+            groupBox_CertInfo2.Controls.Add(button_CRLFileView);
+            groupBox_CertInfo2.Controls.Add(button_AIACertView);
+            groupBox_CertInfo2.Controls.Add(button_OCSPCertView);
             groupBox_CertInfo2.Controls.Add(Button_Result_Recheck);
             groupBox_CertInfo2.Controls.Add(tabControl1);
             groupBox_CertInfo2.Controls.Add(button_san_recheck);
@@ -151,18 +157,18 @@
             groupBox_CertInfo2.TabIndex = 52;
             groupBox_CertInfo2.TabStop = false;
             // 
-            // Button_Result_Recheck
+            // button_CRLFileView
             // 
-            Button_Result_Recheck.BackColor = System.Drawing.SystemColors.ButtonHighlight;
-            Button_Result_Recheck.Enabled = false;
-            Button_Result_Recheck.ImageIndex = 4;
-            Button_Result_Recheck.ImageList = ImageList_Buttons1;
-            Button_Result_Recheck.Location = new System.Drawing.Point(85, 606);
-            Button_Result_Recheck.Name = "Button_Result_Recheck";
-            Button_Result_Recheck.Size = new System.Drawing.Size(30, 30);
-            Button_Result_Recheck.TabIndex = 48;
-            Button_Result_Recheck.UseVisualStyleBackColor = false;
-            Button_Result_Recheck.Click += Button_Result_Recheck_Click;
+            button_CRLFileView.BackColor = System.Drawing.SystemColors.ButtonHighlight;
+            button_CRLFileView.Enabled = false;
+            button_CRLFileView.ImageIndex = 2;
+            button_CRLFileView.ImageList = ImageList_Buttons1;
+            button_CRLFileView.Location = new System.Drawing.Point(566, 411);
+            button_CRLFileView.Name = "button_CRLFileView";
+            button_CRLFileView.Size = new System.Drawing.Size(30, 30);
+            button_CRLFileView.TabIndex = 55;
+            button_CRLFileView.UseVisualStyleBackColor = false;
+            button_CRLFileView.Click += button_CRLFileView_Click;
             // 
             // ImageList_Buttons1
             // 
@@ -177,6 +183,46 @@
             ImageList_Buttons1.Images.SetKeyName(5, "info.png");
             ImageList_Buttons1.Images.SetKeyName(6, "tool.png");
             ImageList_Buttons1.Images.SetKeyName(7, "new.png");
+            ImageList_Buttons1.Images.SetKeyName(8, "certificate.png");
+            // 
+            // button_AIACertView
+            // 
+            button_AIACertView.BackColor = System.Drawing.SystemColors.ButtonHighlight;
+            button_AIACertView.Enabled = false;
+            button_AIACertView.ImageIndex = 8;
+            button_AIACertView.ImageList = ImageList_Buttons1;
+            button_AIACertView.Location = new System.Drawing.Point(566, 487);
+            button_AIACertView.Name = "button_AIACertView";
+            button_AIACertView.Size = new System.Drawing.Size(30, 30);
+            button_AIACertView.TabIndex = 54;
+            button_AIACertView.UseVisualStyleBackColor = false;
+            button_AIACertView.Click += button_AIACertView_Click;
+            // 
+            // button_OCSPCertView
+            // 
+            button_OCSPCertView.BackColor = System.Drawing.SystemColors.ButtonHighlight;
+            button_OCSPCertView.Enabled = false;
+            button_OCSPCertView.ImageIndex = 8;
+            button_OCSPCertView.ImageList = ImageList_Buttons1;
+            button_OCSPCertView.Location = new System.Drawing.Point(566, 563);
+            button_OCSPCertView.Name = "button_OCSPCertView";
+            button_OCSPCertView.Size = new System.Drawing.Size(30, 30);
+            button_OCSPCertView.TabIndex = 53;
+            button_OCSPCertView.UseVisualStyleBackColor = false;
+            button_OCSPCertView.Click += button_OCSPCertView_Click;
+            // 
+            // Button_Result_Recheck
+            // 
+            Button_Result_Recheck.BackColor = System.Drawing.SystemColors.ButtonHighlight;
+            Button_Result_Recheck.Enabled = false;
+            Button_Result_Recheck.ImageIndex = 4;
+            Button_Result_Recheck.ImageList = ImageList_Buttons1;
+            Button_Result_Recheck.Location = new System.Drawing.Point(85, 606);
+            Button_Result_Recheck.Name = "Button_Result_Recheck";
+            Button_Result_Recheck.Size = new System.Drawing.Size(30, 30);
+            Button_Result_Recheck.TabIndex = 48;
+            Button_Result_Recheck.UseVisualStyleBackColor = false;
+            Button_Result_Recheck.Click += Button_Result_Recheck_Click;
             // 
             // tabControl1
             // 
@@ -262,6 +308,7 @@
             listView_VerificationDetail.TabIndex = 0;
             listView_VerificationDetail.UseCompatibleStateImageBehavior = false;
             listView_VerificationDetail.View = System.Windows.Forms.View.Details;
+            listView_VerificationDetail.KeyDown += listView_VerificationDetail_KeyDown;
             // 
             // columnComponent
             // 
@@ -307,6 +354,7 @@
             listView_SecurityAnalysis.TabIndex = 1;
             listView_SecurityAnalysis.UseCompatibleStateImageBehavior = false;
             listView_SecurityAnalysis.View = System.Windows.Forms.View.Details;
+            listView_SecurityAnalysis.KeyDown += listView_SecurityAnalysis_KeyDown;
             // 
             // columnHeader1
             // 
@@ -946,8 +994,6 @@
             toolTip1.InitialDelay = 300;
             toolTip1.ReshowDelay = 100;
             toolTip1.ShowAlways = true;
-            toolTip1.ToolTipIcon = System.Windows.Forms.ToolTipIcon.Info;
-            toolTip1.ToolTipTitle = "Info";
             toolTip1.UseAnimation = false;
             toolTip1.UseFading = false;
             // 
@@ -1053,5 +1099,8 @@
         private System.Windows.Forms.TextBox TextBox_Converter;
         private System.Windows.Forms.ImageList ImageList_Buttons1;
         private System.Windows.Forms.ToolTip toolTip1;
+        private System.Windows.Forms.Button button_CRLFileView;
+        private System.Windows.Forms.Button button_AIACertView;
+        private System.Windows.Forms.Button button_OCSPCertView;
     }
 }

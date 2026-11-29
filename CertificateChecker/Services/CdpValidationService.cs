@@ -1,8 +1,8 @@
-﻿using System;
+﻿using System; //yazilimturkiye.com 03.07.2021 Tüm hakları saklıdır.
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using CertificateChecker.Models;
 using Org.BouncyCastle.X509;
@@ -11,102 +11,61 @@ namespace CertificateChecker.Services
 {
     public class CdpValidationService
     {
-        public VerificationCheckResult Validate(
-            X509Certificate2 certificate,
-            IEnumerable<string> cdpUrls)
+        private static readonly HttpClient _httpClient = CreateHttpClient();
+        private static HttpClient CreateHttpClient()
         {
+            var client = new HttpClient();
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("CertificateChecker/1.0");
+            return client;
+        }
+        public CertificateFileInfo ValidatedCrlFile { get; private set; }
+        public VerificationCheckResult Validate(X509Certificate2 certificate,IEnumerable<string> cdpUrls) // CDP doğrulama metodu ------------------------------------------------------
+        {
+            ValidatedCrlFile = null;
             if (certificate == null)
             {
-                return CreateResult(
-                    "ERROR",
-                    "Certificate is null.",
-                    "-"
-                );
+                return CreateResult("ERROR","Certificate is null.","-");
             }
-
             try
             {
-                var urls = (cdpUrls ?? Enumerable.Empty<string>())
-                    .Where(url => !string.IsNullOrWhiteSpace(url))
-                    .Select(url => url.Trim())
-                    .Where(url =>
-                        !url.Equals("No URI found", StringComparison.OrdinalIgnoreCase) &&
-                        !url.Equals("Not Found", StringComparison.OrdinalIgnoreCase) &&
-                        !url.StartsWith("ldap://", StringComparison.OrdinalIgnoreCase))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
+                var urls = (cdpUrls ?? Enumerable.Empty<string>()).Where(url => !string.IsNullOrWhiteSpace(url)).Select(url => url.Trim()).Where(url =>!url.Equals("No URI found", StringComparison.OrdinalIgnoreCase) &&!url.Equals("Not Found", StringComparison.OrdinalIgnoreCase) &&!url.StartsWith("ldap://", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 if (urls.Count == 0)
                 {
-                    return CreateResult(
-                        "WARNING",
-                        "CDP not available.",
-                        "-"
-                    );
+                    return CreateResult("WARNING","CDP not available.","-");
                 }
-
                 bool anyCrlDownloaded = false;
                 var crlParser = new X509CrlParser();
                 var certificateParser = new X509CertificateParser();
-
                 foreach (string url in urls)
                 {
                     try
                     {
-                        bool isHttp =
-                            url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                            url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-
-                        bool isFile =
-                            url.StartsWith("file://", StringComparison.OrdinalIgnoreCase);
-
+                        bool isHttp =url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+                        bool isFile = url.StartsWith("file://", StringComparison.OrdinalIgnoreCase);
                         if (!isHttp && !isFile)
                             continue;
-
                         byte[] crlBytes;
-
                         if (isFile)
                         {
                             crlBytes = File.ReadAllBytes(new Uri(url).LocalPath);
                         }
                         else
                         {
-                            using (var client = new WebClient())
-                            {
-                                client.Headers.Add(
-                                    "User-Agent",
-                                    "CertificateChecker/1.0"
-                                );
-                                crlBytes = client.DownloadData(url);
-                            }
+                            crlBytes = _httpClient.GetByteArrayAsync(url).GetAwaiter().GetResult();
                         }
-
                         if (crlBytes == null || crlBytes.Length == 0)
                             continue;
-
                         anyCrlDownloaded = true;
-
                         var crl = crlParser.ReadCrl(crlBytes);
-
-                        // CRL imzalayan sertifikayı zincirde ara.
                         Org.BouncyCastle.X509.X509Certificate issuerCertificate = null;
-
                         using (var chain = new X509Chain())
                         {
-                            chain.ChainPolicy.RevocationMode =
-                                X509RevocationMode.NoCheck;
-
-                            chain.ChainPolicy.VerificationFlags =
-                                X509VerificationFlags.AllowUnknownCertificateAuthority;
-
+                            chain.ChainPolicy.RevocationMode =X509RevocationMode.NoCheck;
+                            chain.ChainPolicy.VerificationFlags = X509VerificationFlags.AllowUnknownCertificateAuthority;
                             chain.Build(certificate);
-
                             foreach (X509ChainElement element in chain.ChainElements)
                             {
-                                var candidate = certificateParser.ReadCertificate(
-                                    element.Certificate.RawData
-                                );
-
+                                var candidate = certificateParser.ReadCertificate(element.Certificate.RawData);
                                 if (candidate.SubjectDN.Equivalent(crl.IssuerDN))
                                 {
                                     issuerCertificate = candidate;
@@ -114,109 +73,59 @@ namespace CertificateChecker.Services
                                 }
                             }
                         }
-
                         if (issuerCertificate == null)
                         {
                             continue;
                         }
-
-                        // CRL imzasını doğrula.
                         try
                         {
                             crl.Verify(issuerCertificate.GetPublicKey());
                         }
                         catch
                         {
-                            return CreateResult(
-                                "ERROR",
-                                "CRL signature is invalid.",
-                                url
-                            );
+                            return CreateResult("ERROR","CRL signature is invalid.",url);
                         }
-
-                        // CRL'nin geçerlilik tarihlerini kontrol et.
                         DateTime now = DateTime.UtcNow;
-
-                        if (crl.NextUpdate.HasValue &&
-                            crl.NextUpdate.Value.ToUniversalTime() < now)
+                        if (crl.NextUpdate.HasValue && crl.NextUpdate.Value.ToUniversalTime() < now)
                         {
-                            return CreateResult(
-                                "WARNING",
-                                "CRL has expired.",
-                                url
-                            );
+                            return CreateResult("WARNING","CRL has expired.",url);
                         }
-
                         if (crl.ThisUpdate.ToUniversalTime() > now)
                         {
-                            return CreateResult(
-                                "WARNING",
-                                "CRL ThisUpdate is in the future.",
-                                url
-                            );
+                            return CreateResult("WARNING","CRL ThisUpdate is in the future.",url);
                         }
-
-                        // Sertifika seri numarası CRL içinde mi?
-                        var serialNumber =
-                            new Org.BouncyCastle.Math.BigInteger(
-                                certificate.SerialNumber,
-                                16
-                            );
-
-                        var revokedCertificate =
-                            crl.GetRevokedCertificate(serialNumber);
-
+                        ValidatedCrlFile = new CertificateFileInfo
+                        {
+                            FileName = "Certificate_Revocation_List.crl",CommonName = crl.IssuerDN.ToString(),Subject ="CRL Issuer: " + crl.IssuerDN + "\r\n" +"This Update: " + crl.ThisUpdate.ToLocalTime() + "\r\n" +"Next Update: " +(crl.NextUpdate.HasValue? crl.NextUpdate.Value.ToLocalTime().ToString(): "Not specified"),
+                            FileExtension = ".crl",
+                            FileData = crlBytes,
+                            Description = "Verified Certificate Revocation List"
+                        };
+                        var serialNumber = new Org.BouncyCastle.Math.BigInteger(certificate.SerialNumber,16);
+                        var revokedCertificate = crl.GetRevokedCertificate(serialNumber);
                         if (revokedCertificate != null)
                         {
-                            return CreateResult(
-                                "ERROR",
-                                "Certificate revoked.",
-                                url
-                            );
+                            return CreateResult("ERROR","Certificate revoked.",url);
                         }
-
-                        return CreateResult(
-                            "OK",
-                            "CRL signature and certificate status verified.",
-                            url
-                        );
+                        return CreateResult("OK","CRL signature and certificate status verified.",url);
                     }
                     catch
                     {
-                        // Bir CDP adresi başarısız olursa diğerlerini dene.
                         continue;
                     }
                 }
-
                 if (!anyCrlDownloaded)
                 {
-                    return CreateResult(
-                        "WARNING",
-                        "CRL could not be downloaded from the available CDP addresses.",
-                        "-"
-                    );
+                    return CreateResult("WARNING","CRL could not be downloaded from the available CDP addresses.","-");
                 }
-
-                return CreateResult(
-                    "WARNING",
-                    "A CRL was downloaded, but its issuer could not be verified.",
-                    "-"
-                );
+                return CreateResult("WARNING","A CRL was downloaded, but its issuer could not be verified.","-");
             }
             catch (Exception ex)
             {
-                return CreateResult(
-                    "ERROR",
-                    "Unexpected CRL validation error: " + ex.Message,
-                    "-"
-                );
+                return CreateResult("ERROR","Unexpected CRL validation error: " + ex.Message,"-");
             }
         }
-
-        private static VerificationCheckResult CreateResult(
-            string status,
-            string description,
-            string source)
+        private static VerificationCheckResult CreateResult(string status,string description,string source) // Sonuç oluşturma metodu ------------------------------------------------------
         {
             return new VerificationCheckResult
             {

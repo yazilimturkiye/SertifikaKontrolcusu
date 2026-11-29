@@ -33,7 +33,8 @@ namespace CertificateChecker
         private CertificateFileInfo _ocspResponderFile;
         private CertificateFileInfo _aiaIssuerFile;
         private CertificateFileInfo _crlFile;
-        private void SetupToolTips()
+        private readonly CertificateParsingService _certificateParsingService = new CertificateParsingService();
+        private void SetupToolTips() // UI öğeleri için araç ipuçlarını ayarlayan metot. ---------------------------------------------------------
         {
             toolTip1.SetToolTip(Textbox_DosyaAdi, "Displays the selected certificate file name.");
             toolTip1.SetToolTip(Textbox_DosyaYolu, "Displays the selected certificate file path.");
@@ -74,9 +75,9 @@ namespace CertificateChecker
             toolTip1.SetToolTip(button_ocsp_downloader, "Download the OCSP response.");
             toolTip1.SetToolTip(Textbox_Durum, "Displays the overall certificate validation result.");
             toolTip1.SetToolTip(Button_Result_Recheck, "Recheck the overall certificate status.");
-            toolTip1.SetToolTip(button_CRLFileView, "Download the CRL file.");
-            toolTip1.SetToolTip(button_AIACertView, "Download the CA certificate from the AIA address.");
-            toolTip1.SetToolTip(button_OCSPCertView, "Download the OCSP responder certificate.");
+            toolTip1.SetToolTip(button_CRLFileView, "View the CRL file.");
+            toolTip1.SetToolTip(button_OCSPCertView, "View the OCSP responder certificate.");
+            toolTip1.SetToolTip(button_AIACertView, "View CA certificate from the AIA address.");
         }
         private void ClearFileUI() // Dosya ile ilgili tüm UI alanlarını temizleyen metot. ---------------------------------------------------------
         {
@@ -128,7 +129,6 @@ namespace CertificateChecker
             _aiaIssuerFile = null;
             _crlFile = null;
         }
-        private readonly CertificateParsingService _certificateParsingService = new CertificateParsingService(); // Sertifika ayrıştırma servisi örneği.
         private void RefreshSecurityReport() // Sertifika güvenlik raporunu yenileyen metot. ---------------------------------------------------------
         {
             listView_SecurityAnalysis.BeginUpdate();
@@ -179,9 +179,13 @@ namespace CertificateChecker
                 List<string> ocspUrls = TextBox_OCSP.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(url => url.Trim()).Where(url => !string.IsNullOrWhiteSpace(url)).ToList();
                 var cdpService = new CdpValidationService();
                 VerificationCheckResult cdpResult = cdpService.Validate(CurrentCertificate, crlUrls);
+                _crlFile = cdpService.ValidatedCrlFile;
+                button_CRLFileView.Enabled = _crlFile != null;
                 results.Add(cdpResult);
                 var aiaService = new AiaValidationService();
                 List<VerificationCheckResult> aiaResults = aiaService.Validate(CurrentCertificate, aiaUrls);
+                _aiaIssuerFile = aiaService.ValidatedIssuerFile;
+                button_AIACertView.Enabled = _aiaIssuerFile != null;
                 results.AddRange(aiaResults);
                 var ocspService = new OcspValidationService();
                 List<VerificationCheckResult> ocspResults = ocspService.Validate(CurrentCertificate, ocspUrls);
@@ -973,13 +977,7 @@ namespace CertificateChecker
                         }
                         else
                         {
-                            using (var client = new WebClient())
-                            {
-                                client.Headers.Add("User-Agent", "CertificateChecker/1.0");
-                                client.Headers.Add("Accept", "*/*");
-                                client.Headers.Add("Cache-Control", "no-cache");
-                                crlBytes = client.DownloadData(url);
-                            }
+                            crlBytes = DownloadHttpData(url);
                         }
                         if (crlBytes == null ||
                             crlBytes.Length == 0)
@@ -1029,7 +1027,7 @@ namespace CertificateChecker
                         listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "OK", "CRL verified", url }));
                         break;
                     }
-                    catch (Exception ex)
+                    catch (Exception)
                     {
                         unreachableUrls.Add(url);
                         listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Warning", "CRL could not be reached", url }));
@@ -1097,13 +1095,11 @@ namespace CertificateChecker
                     MessageBox.Show("No AIA address was found in the certificate.", "AIA Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
-
                 var parser = new Org.BouncyCastle.X509.X509CertificateParser();
                 var subjectBc = parser.ReadCertificate(CurrentCertificate.RawData);
                 bool anyReachable = false;
                 bool anyValidIssuer = false;
                 bool anyInvalidIssuer = false;
-
                 foreach (string url in aiaUrls)
                 {
                     try
@@ -1124,25 +1120,15 @@ namespace CertificateChecker
                         }
                         else
                         {
-                            using (var client = new WebClient())
-                            {
-                                client.Headers.Add("User-Agent", "CertificateChecker/1.0");
-                                client.Headers.Add("Accept", "*/*");
-                                client.Headers.Add("Cache-Control", "no-cache");
-                                issuerBytes = client.DownloadData(url);
-                            }
+                            issuerBytes = DownloadHttpData(url);
                         }
-
                         if (issuerBytes == null || issuerBytes.Length == 0)
                         {
                             listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Warning", "Issuer response is empty", url }));
                             continue;
                         }
-
                         anyReachable = true;
-
                         Org.BouncyCastle.X509.X509Certificate issuerBc;
-
                         try
                         {
                             issuerBc = parser.ReadCertificate(issuerBytes);
@@ -1153,7 +1139,6 @@ namespace CertificateChecker
                             anyInvalidIssuer = true;
                             continue;
                         }
-
                         if (issuerBc == null)
                         {
                             listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Error", "Issuer certificate could not be parsed", url }));
@@ -1371,7 +1356,6 @@ namespace CertificateChecker
                     MessageBox.Show("OCSP validation completed successfully.\r\n\r\nThe responder returned GOOD for the certificate.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-
                 if (certificateRevoked)
                 {
                     pictureBox_OCSP.Image = Properties.Resources.error;
@@ -1380,7 +1364,6 @@ namespace CertificateChecker
                     MessageBox.Show("OCSP validation completed.\r\n\r\nThe certificate is REVOKED.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
-
                 if (definitiveResponse)
                 {
                     pictureBox_OCSP.Image = Properties.Resources.warning;
@@ -1389,7 +1372,6 @@ namespace CertificateChecker
                     MessageBox.Show("OCSP responder was reached, but it did not return a definitive GOOD status.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
-
                 if (!anyResponderReached)
                 {
                     pictureBox_OCSP.Image = Properties.Resources.warning;
@@ -1398,7 +1380,6 @@ namespace CertificateChecker
                     MessageBox.Show("OCSP validation could not be completed.\r\n\r\nNone of the OCSP responders could be reached.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
-
                 pictureBox_OCSP.Image = Properties.Resources.error;
                 PictureBox_Durum.Image = Properties.Resources.error;
                 Textbox_Durum.Text = "Certificate is Invalid!\r\nOCSP validation failed.";
@@ -1439,7 +1420,7 @@ namespace CertificateChecker
             }
             DownloadOcspResponses(CurrentCertificate);
         }
-        private void listView_VerificationDetail_KeyDown(object sender, KeyEventArgs e)
+        private void listView_VerificationDetail_KeyDown(object sender, KeyEventArgs e) // ListView'de seçili öğeleri kopyalamak için Ctrl+C tuş kombinasyonunu yakalayan metot. ---------------------------------------------------------
         {
             if (e.Control && e.KeyCode == Keys.C)
             {
@@ -1458,13 +1439,48 @@ namespace CertificateChecker
                 e.Handled = true;
             }
         }
-        private void button_OCSPCertView_Click(object sender, EventArgs e)
+        private void button_OCSPCertView_Click(object sender, EventArgs e) // OCSP yanıtında bulunan sertifikayı görüntüleyen ve kaydetme seçeneği sunan metot. ---------------------------------------------------------
         {
             if (_ocspResponderFile == null)
                 return;
-            DialogResult result = MessageBox.Show("Certificate Subject:\r\n\r\n" +_ocspResponderFile.Subject +"\r\n\r\nDo you want to save this certificate?","OCSP Responder Certificate",MessageBoxButtons.YesNo,MessageBoxIcon.Information);
+            DialogResult result = MessageBox.Show("Certificate Subject:\r\n\r\n" + _ocspResponderFile.Subject + "\r\n\r\nDo you want to save this certificate?", "OCSP Responder Certificate", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if (result == DialogResult.Yes)
                 _certificateFileService.SaveFile(_ocspResponderFile);
+        }
+        private void button_AIACertView_Click(object sender, EventArgs e) // AIA uzantısında bulunan sertifikayı görüntüleyen ve kaydetme seçeneği sunan metot. ---------------------------------------------------------
+        {
+            if (_aiaIssuerFile == null)
+                return;
+            DialogResult result = MessageBox.Show("Certificate Subject:\r\n\r\n" + _aiaIssuerFile.Subject + "\r\n\r\nDo you want to save this certificate?", "AIA Issuer Certificate", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (result == DialogResult.Yes)
+                _certificateFileService.SaveFile(_aiaIssuerFile);
+        }
+        private void button_CRLFileView_Click(object sender, EventArgs e) // CRL (Certificate Revocation List) dosyasını görüntüleyen ve kaydetme seçeneği sunan metot. ---------------------------------------------------------
+        {
+            if (_crlFile == null)
+                return;
+            DialogResult result = MessageBox.Show("Certificate Revocation List:\r\n\r\n" + _crlFile.Subject + "\r\n\r\nDo you want to save this CRL?", "CRL Information", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (result == DialogResult.Yes)
+                _certificateFileService.SaveFile(_crlFile);
+        }
+
+        private void listView_SecurityAnalysis_KeyDown(object sender, KeyEventArgs e) // ListView'de seçili öğeleri kopyalamak için Ctrl+C tuş kombinasyonunu yakalayan metot. ---------------------------------------------------------
+        {
+            if (e.Control && e.KeyCode == Keys.C)
+            {
+                var selectedItems = listView_SecurityAnalysis.SelectedItems;
+                if (selectedItems.Count == 0)
+                    return;
+
+                var lines = new List<string>();
+
+                foreach (ListViewItem item in selectedItems)
+                {
+                    lines.Add(string.Join("\t", item.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(subItem => subItem.Text)));
+                }
+                Clipboard.SetText(string.Join(Environment.NewLine, lines));
+                e.Handled = true;
+            }
         }
     }
 }

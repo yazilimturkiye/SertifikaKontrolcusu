@@ -1,7 +1,7 @@
-﻿using System;
+﻿using System; //yazilimturkiye.com 03.07.2021 Tüm hakları saklıdır.
 using System.Collections.Generic;
 using System.Linq;
-using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using CertificateChecker.Models;
 using Org.BouncyCastle.Ocsp;
@@ -11,9 +11,21 @@ namespace CertificateChecker.Services
 {
     public class OcspValidationService
     {
-        public CertificateFileInfo ValidatedResponderFile { get; private set; }
-        public List<VerificationCheckResult> Validate(X509Certificate2 certificate,IEnumerable<string> ocspUrls)
+        private static readonly HttpClient _httpClient = CreateHttpClient();
+        private static HttpClient CreateHttpClient()
         {
+            var client = new HttpClient
+            {
+                Timeout = TimeSpan.FromSeconds(10)
+            };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("CertificateChecker/1.0");
+            return client;
+        }
+        public CertificateFileInfo ValidatedOcspResponseFile { get; private set; }
+        public CertificateFileInfo ValidatedResponderFile { get; private set; }
+        public List<VerificationCheckResult> Validate(X509Certificate2 certificate,IEnumerable<string> ocspUrls) // OCSP doğrulama metodu ------------------------------------------------------
+        {
+            ValidatedOcspResponseFile = null;
             ValidatedResponderFile = null;
             var results = new List<VerificationCheckResult>();
 
@@ -68,12 +80,14 @@ namespace CertificateChecker.Services
                             requestGenerator.AddRequest(certId);
                             var request = requestGenerator.Generate();
                             byte[] responseBytes;
-                            using (var client = new TimeoutWebClient())
+                            using (var content = new ByteArrayContent(request.GetEncoded()))
                             {
-                                client.Headers.Add("Content-Type","application/ocsp-request");
-                                client.Headers.Add("Accept","application/ocsp-response");
-                                client.Headers.Add("User-Agent","CertificateChecker/1.0");
-                                responseBytes = client.UploadData(url,request.GetEncoded());
+                                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/ocsp-request");
+                                using (var response = _httpClient.PostAsync(url, content).GetAwaiter().GetResult())
+                                {
+                                    response.EnsureSuccessStatusCode();
+                                    responseBytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+                                }
                             }
                             anyResponderReached = true;
                             var ocspResponse = new OcspResp(responseBytes);
@@ -132,7 +146,7 @@ namespace CertificateChecker.Services
                             }
                             if (validatedResponderCertificate != null)
                             {
-                                var responderCert = new X509Certificate2(validatedResponderCertificate.GetEncoded());
+                                var responderCert = X509CertificateLoader.LoadCertificate(validatedResponderCertificate.GetEncoded());
                                 ValidatedResponderFile = new CertificateFileInfo
                                 {
                                     FileName = "OCSP_Responder.cer",
@@ -151,11 +165,17 @@ namespace CertificateChecker.Services
                             DateTime thisUpdate = singleResponse.ThisUpdate.ToUniversalTime();
                             if (thisUpdate > now.AddMinutes(5))
                                 continue;
-                            if (singleResponse.NextUpdate.HasValue &&
-                                singleResponse.NextUpdate.Value.ToUniversalTime() < now)
+                            if (singleResponse.NextUpdate.HasValue && singleResponse.NextUpdate.Value.ToUniversalTime() < now)
                             {
                                 continue;
                             }
+                            ValidatedOcspResponseFile = new CertificateFileInfo
+                            {
+                                FileName = "OCSP_Response.ocsp",CommonName = url,Subject ="OCSP Response URL: " + url + "\r\n" +"Produced At: " + producedAt.ToLocalTime() + "\r\n" +"This Update: " + thisUpdate.ToLocalTime() + "\r\n" +"Next Update: " +(singleResponse.NextUpdate.HasValue? singleResponse.NextUpdate.Value.ToLocalTime().ToString(): "Not specified"),
+                                FileExtension = ".ocsp",
+                                FileData = responseBytes,
+                                Description = "Validated OCSP response"
+                            };
                             if (certificateStatus == CertificateStatus.Good)
                             {
                                 results.Add(CreateResult("OK","OCSP responder returned GOOD. Embedded responder certificates: " +responderCertificates.Length,url));
@@ -230,27 +250,12 @@ namespace CertificateChecker.Services
             return results;
         }
 
-        private static VerificationCheckResult CreateResult(string status,string description,string source)
+        private static VerificationCheckResult CreateResult(string status,string description,string source) // Doğrulama sonucu oluşturma metodu ------------------------------------------------------
         {
             return new VerificationCheckResult
             {
                 Component = "OCSP",Status = status,Description = description,Source = source
             };
-        }
-        private sealed class TimeoutWebClient : WebClient
-        {
-            protected override WebRequest GetWebRequest(Uri address)
-            {
-                WebRequest request = base.GetWebRequest(address);
-
-                request.Timeout = 10000;
-
-                if (request is HttpWebRequest httpRequest)
-                {
-                    httpRequest.ReadWriteTimeout = 10000;
-                }
-                return request;
-            }
         }
     }
 }

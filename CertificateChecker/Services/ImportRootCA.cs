@@ -1,4 +1,4 @@
-﻿using CertificateChecker.Models;
+﻿using CertificateChecker.Models; //yazilimturkiye.com 03.07.2021 Tüm hakları saklıdır.
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Cms;
@@ -14,25 +14,21 @@ using System.Text.RegularExpressions;
 
 namespace CertificateChecker.Services
 {
-    /// <summary>
-    /// Imports public CA certificates into Data/CertificateAuthority.db.
-    /// Supports CER, CRT, PEM, DER, P7B and P7C. Private-key formats are not supported.
-    /// </summary>
     public sealed class ImportRootCA
     {
         private readonly string _databasePath;
 
-        public ImportRootCA()
+        public ImportRootCA() // Dosya yolu ve veritabanı yolu ayarlanıyor ------------------------------------------------------
         {
             _databasePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data", "CertificateAuthority.db");
         }
-        public ImportRootCA(string databasePath)
+        public ImportRootCA(string databasePath) // Dosya yolu ve veritabanı yolu ayarlanıyor ------------------------------------------------------
         {
             if (string.IsNullOrWhiteSpace(databasePath))
                 throw new ArgumentException("A database path is required.", "databasePath");
             _databasePath = databasePath;
         }
-        public CAImportResult ImportCertificates(IEnumerable<string> filePaths)
+        public CAImportResult ImportCertificates(IEnumerable<string> filePaths) // Sertifika dosyalarını veritabanına ekleme metodu ------------------------------------------------------
         {
             var result = new CAImportResult();
             if (filePaths == null)
@@ -156,7 +152,6 @@ namespace CertificateChecker.Services
             {
                 foreach (X509Certificate2 cert in candidates) cert.Dispose();
             }
-
             result.Success = result.ImportedCount > 0;
             result.Message = "Import completed. Imported: " + result.ImportedCount + "; already present: " + result.DuplicateCount + "; rejected: " + result.RejectedCount + ".";
             if (result.MissingRootCount > 0)
@@ -167,7 +162,7 @@ namespace CertificateChecker.Services
                 result.Message += Environment.NewLine + Environment.NewLine + result.ErrorMessage;
             return result;
         }
-        private static List<X509Certificate2> ReadCertificates(string path)
+        private static List<X509Certificate2> ReadCertificates(string path) // Sertifika dosyalarını okuma metodu ------------------------------------------------------
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 throw new FileNotFoundException("The selected file was not found.", path);
@@ -199,12 +194,12 @@ namespace CertificateChecker.Services
             output.Add(new X509Certificate2(data));
             return output;
         }
-        private static bool IsCACertificate(X509Certificate2 cert)
+        private static bool IsCACertificate(X509Certificate2 cert) // Sertifikanın CA sertifikası olup olmadığını kontrol etme metodu ------------------------------------------------------
         {
             var bc = new X509CertificateParser().ReadCertificate(cert.RawData);
             return bc.GetBasicConstraints() >= 0;
         }
-        private static bool IsCryptographicallySelfSigned(X509Certificate2 cert)
+        private static bool IsCryptographicallySelfSigned(X509Certificate2 cert) // Sertifikanın kendi kendine imzalanmış olup olmadığını kontrol etme metodu ------------------------------------------------------
         {
             if (!string.Equals(cert.Subject, cert.Issuer, StringComparison.OrdinalIgnoreCase)) return false;
             try
@@ -215,7 +210,7 @@ namespace CertificateChecker.Services
             }
             catch { return false; }
         }
-        private static bool IsValidIssuer(X509Certificate2 child, X509Certificate2 parent)
+        private static bool IsValidIssuer(X509Certificate2 child, X509Certificate2 parent) // Sertifikanın geçerli bir üst sertifika olup olmadığını kontrol etme metodu ------------------------------------------------------
         {
             if (!string.Equals(child.Issuer, parent.Subject, StringComparison.OrdinalIgnoreCase)) return false;
             if (!IsCACertificate(parent)) return false;
@@ -233,8 +228,7 @@ namespace CertificateChecker.Services
             }
             catch { return false; }
         }
-        private static byte[] GetKeyIdentifier(Org.BouncyCastle.X509.X509Certificate cert,
-            string oid, bool authority)
+        private static byte[] GetKeyIdentifier(Org.BouncyCastle.X509.X509Certificate cert,string oid, bool authority) // Sertifikanın anahtar tanımlayıcısını alma metodu ------------------------------------------------------
         {
             var extension = cert.GetExtensionValue(new DerObjectIdentifier(oid));
             if (extension == null) return null;
@@ -242,7 +236,7 @@ namespace CertificateChecker.Services
             if (authority) return AuthorityKeyIdentifier.GetInstance(parsed).GetKeyIdentifier();
             return SubjectKeyIdentifier.GetInstance(parsed).GetKeyIdentifier();
         }
-        private X509Certificate2 FindValidParent(SQLiteConnection c, X509Certificate2 child, out long id)
+        private X509Certificate2 FindValidParent(SQLiteConnection c, X509Certificate2 child, out long id) // Sertifikanın geçerli bir üst sertifikasını bulma metodu ------------------------------------------------------
         {
             id = 0;
             using (var cmd = new SQLiteCommand("SELECT certificate_id, certificate_data FROM ca_certificates WHERE subject_dn=@s", c))
@@ -262,8 +256,7 @@ namespace CertificateChecker.Services
             }
             return null;
         }
-        private bool HasDatabaseRootChain(SQLiteConnection c, X509Certificate2 cert,
-            List<X509Certificate2> pending, X509Certificate2 importing)
+        private bool HasDatabaseRootChain(SQLiteConnection c, X509Certificate2 cert,List<X509Certificate2> pending, X509Certificate2 importing) // Sertifikanın veritabanında geçerli bir kök zincirine sahip olup olmadığını kontrol etme metodu ------------------------------------------------------
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             X509Certificate2 current = cert;
@@ -280,13 +273,13 @@ namespace CertificateChecker.Services
             }
             return false;
         }
-        private SQLiteConnection OpenConnection()
+        private SQLiteConnection OpenConnection() // Veritabanı bağlantısı açma metodu ------------------------------------------------------
         {
             var c = new SQLiteConnection("Data Source=" + _databasePath + ";Version=3;");
             c.Open();
             return c;
         }
-        private static long GetUserImportedSourceId(SQLiteConnection c)
+        private static long GetUserImportedSourceId(SQLiteConnection c) // "User Imported" kaynak kimliğini alma metodu ------------------------------------------------------
         {
             using (var cmd = new SQLiteCommand("SELECT source_id FROM source_categories WHERE name=@n COLLATE NOCASE LIMIT 1", c))
             {
@@ -297,7 +290,7 @@ namespace CertificateChecker.Services
                 return Convert.ToInt64(value);
             }
         }
-        private static bool CertificateExists(SQLiteConnection c, string fingerprint)
+        private static bool CertificateExists(SQLiteConnection c, string fingerprint) // Sertifikanın veritabanında mevcut olup olmadığını kontrol etme metodu ------------------------------------------------------
         {
             using (var cmd = new SQLiteCommand("SELECT COUNT(*) FROM ca_certificates WHERE sha256_fingerprint=@f", c))
             {
@@ -305,8 +298,7 @@ namespace CertificateChecker.Services
                 return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
             }
         }
-        private static long InsertCertificate(SQLiteConnection c, SQLiteTransaction tx,
-            X509Certificate2 cert, string type, long sourceId)
+        private static long InsertCertificate(SQLiteConnection c, SQLiteTransaction tx,X509Certificate2 cert, string type, long sourceId) // Sertifikayı veritabanına ekleme metodu ------------------------------------------------------
         {
             string now = DateTime.UtcNow.ToString("o");
             string name = cert.GetNameInfo(X509NameType.SimpleName, false);
@@ -337,8 +329,7 @@ namespace CertificateChecker.Services
             }
             return id;
         }
-        private static void InsertIssuer(SQLiteConnection c, SQLiteTransaction tx,
-            long childId, long parentId, long sourceId)
+        private static void InsertIssuer(SQLiteConnection c, SQLiteTransaction tx,long childId, long parentId, long sourceId) // Sertifikanın üst sertifikasını veritabanına ekleme metodu ------------------------------------------------------
         {
             using (var cmd = new SQLiteCommand(@"INSERT INTO certificate_issuers (certificate_id,issuer_certificate_id,source_id,relationship_type) VALUES(@child,@parent,@source,'Issuer')", c, tx))
             {
@@ -348,7 +339,7 @@ namespace CertificateChecker.Services
                 cmd.ExecuteNonQuery();
             }
         }
-        private static long FindCertificateId(SQLiteConnection c, SQLiteTransaction tx, string fingerprint)
+        private static long FindCertificateId(SQLiteConnection c, SQLiteTransaction tx, string fingerprint) // Sertifikanın veritabanındaki kimliğini bu parmak izi ile bulma metodu ------------------------------------------------------
         {
             using (var cmd = new SQLiteCommand("SELECT certificate_id FROM ca_certificates WHERE sha256_fingerprint=@f", c, tx))
             {
@@ -358,12 +349,12 @@ namespace CertificateChecker.Services
                 return Convert.ToInt64(value);
             }
         }
-        private static string GetSHA256Fingerprint(X509Certificate2 cert)
+        private static string GetSHA256Fingerprint(X509Certificate2 cert) // Sertifikanın SHA256 parmak izini alma metodu -----------------------------------------------------
         {
             using (SHA256 sha = SHA256.Create())
                 return BitConverter.ToString(sha.ComputeHash(cert.RawData)).Replace("-", string.Empty);
         }
-        private static void AddError(CAImportResult result, string message)
+        private static void AddError(CAImportResult result, string message) // Hata mesajını ekleme metodu ------------------------------------------------------
         {
             if (string.IsNullOrWhiteSpace(result.ErrorMessage)) result.ErrorMessage = message;
             else result.ErrorMessage += Environment.NewLine + message;

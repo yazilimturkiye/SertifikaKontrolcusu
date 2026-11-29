@@ -15,6 +15,10 @@ namespace CertificateChecker
 {
     public partial class PEM_Verification_UserControl : UserControl
     {
+        private readonly CertificateFileService _certificateFileService = new CertificateFileService();
+        private CertificateFileInfo _ocspResponderFile;
+        private CertificateFileInfo _aiaIssuerFile;
+        private CertificateFileInfo _crlFile;
         private readonly CertificateParsingService _certificateParsingService = new CertificateParsingService();
         private X509Certificate2 CurrentCertificate;
         private bool _isProcessingCertificate;
@@ -63,6 +67,9 @@ namespace CertificateChecker
             toolTip1.SetToolTip(button_ocsp_downloader, "Download the OCSP response.");
             toolTip1.SetToolTip(Textbox_Durum, "Displays the overall certificate validation result.");
             toolTip1.SetToolTip(Button_Result_Recheck, "Recheck the overall certificate status.");
+            toolTip1.SetToolTip(button_CRLFileView, "View the CRL file.");
+            toolTip1.SetToolTip(button_OCSPCertView, "View the OCSP responder certificate.");
+            toolTip1.SetToolTip(button_AIACertView, "View CA certificate from the AIA address.");
         }
         private void SetupPemPlaceholder() // PEM/Base64 sertifika metni için TextBox'a yer tutucu metin ekleyen metot. ---------------------------------------------------------
         {
@@ -76,10 +83,8 @@ namespace CertificateChecker
                 if (TextBox_Converter.Text == placeholder)
                 {
                     TextBox_Converter.TextChanged -= TextBox_Converter_TextChanged;
-
                     TextBox_Converter.Clear();
                     TextBox_Converter.ForeColor = Color.Black;
-
                     TextBox_Converter.TextChanged += TextBox_Converter_TextChanged;
                 }
             };
@@ -107,7 +112,6 @@ namespace CertificateChecker
                     index = http;
                 else
                     index = https;
-
                 return index >= 0 ? x.Substring(index).Trim() : null;
             }).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
@@ -472,6 +476,12 @@ namespace CertificateChecker
             button_aia_recheck.Enabled = false;
             button_ocsp_recheck.Enabled = false;
             Button_Result_Recheck.Enabled = false;
+            _crlFile = null;
+            _aiaIssuerFile = null;
+            _ocspResponderFile = null;
+            button_CRLFileView.Enabled = false;
+            button_AIACertView.Enabled = false;
+            button_OCSPCertView.Enabled = false;
             RefreshSecurityReport();
             RefreshVerificationReport();
         }
@@ -505,35 +515,54 @@ namespace CertificateChecker
         {
             if (CurrentCertificate == null)
             {
-                VerificationReportService.Render(listView_VerificationDetail, new List<VerificationCheckResult>());
+                VerificationReportService.Render(listView_VerificationDetail,
+                    new List<VerificationCheckResult>());
                 return;
             }
+            _crlFile = null;
+            _aiaIssuerFile = null;
+            _ocspResponderFile = null;
+            button_CRLFileView.Enabled = false;
+            button_AIACertView.Enabled = false;
+            button_OCSPCertView.Enabled = false;
             var results = new List<VerificationCheckResult>();
             try
             {
-                List<string> crlUrls = TextBox_CRL.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(url => url.Trim()).Where(url => !string.IsNullOrWhiteSpace(url)).ToList();
-                List<string> aiaUrls = TextBox_AIA.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(url => url.Trim()).Where(url => !string.IsNullOrWhiteSpace(url)).ToList();
-                List<string> ocspUrls = TextBox_OCSP.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(url => url.Trim()).Where(url => !string.IsNullOrWhiteSpace(url)).ToList();
+                List<string> crlUrls = GetUrlsFromTextBox(TextBox_CRL);
+                List<string> aiaUrls = GetUrlsFromTextBox(TextBox_AIA);
+                List<string> ocspUrls = GetUrlsFromTextBox(TextBox_OCSP);
                 var cdpService = new CdpValidationService();
                 VerificationCheckResult cdpResult = cdpService.Validate(CurrentCertificate, crlUrls);
                 results.Add(cdpResult);
+                _crlFile = cdpService.ValidatedCrlFile;
                 var aiaService = new AiaValidationService();
                 List<VerificationCheckResult> aiaResults = aiaService.Validate(CurrentCertificate, aiaUrls);
                 results.AddRange(aiaResults);
+                _aiaIssuerFile = aiaService.ValidatedIssuerFile;
                 var ocspService = new OcspValidationService();
                 List<VerificationCheckResult> ocspResults = ocspService.Validate(CurrentCertificate, ocspUrls);
                 results.AddRange(ocspResults);
-                UpdateVerificationIndicator(pictureBox_CDP, new List<VerificationCheckResult> { cdpResult });
+                _ocspResponderFile = ocspService.ValidatedResponderFile;
+                button_CRLFileView.Enabled = _crlFile != null;
+                button_AIACertView.Enabled = _aiaIssuerFile != null;
+                button_OCSPCertView.Enabled = _ocspResponderFile != null;
+                UpdateVerificationIndicator(pictureBox_CDP,new List<VerificationCheckResult> { cdpResult });
                 UpdateVerificationIndicator(pictureBox_AIA, aiaResults);
                 UpdateVerificationIndicator(pictureBox_OCSP, ocspResults);
             }
             catch (Exception ex)
             {
-                results.Add(new VerificationCheckResult { Component = "Verification", Status = "ERROR", Description = "Verification report error: " + ex.Message, Source = "-" });
+                results.Add(new VerificationCheckResult
+                {
+                    Component = "Verification",
+                    Status = "ERROR",
+                    Description = "Verification report error: " + ex.Message,
+                    Source = "-"
+                });
             }
             finally
             {
-                VerificationReportService.Render(listView_VerificationDetail, results);
+                VerificationReportService.Render(listView_VerificationDetail,results);
             }
         }
         private void RefreshSecurityReport() // Sertifika güvenlik raporunu yenileyen metot. ---------------------------------------------------------
@@ -795,7 +824,7 @@ namespace CertificateChecker
                 MessageBox.Show("The certificate does not contain a Subject Alternative Name (SAN) extension.", "SAN Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            MessageBox.Show("The certificate contains a SAN extension. Review the DNS/IP entries shown in the SAN field.","SAN Recheck", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("The certificate contains a SAN extension. Review the DNS/IP entries shown in the SAN field.", "SAN Recheck", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         private void button_crl_recheck_Click(object sender, EventArgs e) // CRL (Certificate Revocation List) kontrolünü yapan metot. ---------------------------------------------------------
         {
@@ -910,13 +939,7 @@ namespace CertificateChecker
                             }
                             else
                             {
-                                using (var client = new WebClient())
-                                {
-                                    client.Headers.Add("User-Agent", "CertificateChecker/1.0");
-                                    client.Headers.Add("Accept", "*/*");
-                                    client.Headers.Add("Cache-Control", "no-cache");
-                                    crlBytes = client.DownloadData(url);
-                                }
+                                crlBytes = DownloadHttpData(url);
                             }
                             if (crlBytes == null ||
                                 crlBytes.Length == 0)
@@ -966,7 +989,7 @@ namespace CertificateChecker
                             listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "OK", "CRL verified", url }));
                             break;
                         }
-                        catch (Exception ex)
+                        catch (Exception)
                         {
                             unreachableUrls.Add(url);
                             listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Warning", "CRL could not be reached", url }));
@@ -1060,13 +1083,7 @@ namespace CertificateChecker
                         }
                         else
                         {
-                            using (var client = new WebClient())
-                            {
-                                client.Headers.Add("User-Agent", "CertificateChecker/1.0");
-                                client.Headers.Add("Accept", "*/*");
-                                client.Headers.Add("Cache-Control", "no-cache");
-                                issuerBytes = client.DownloadData(url);
-                            }
+                            issuerBytes = DownloadHttpData(url);
                         }
                         if (issuerBytes == null || issuerBytes.Length == 0)
                         {
@@ -1354,10 +1371,66 @@ namespace CertificateChecker
         {
             if (CurrentCertificate == null)
             {
-                MessageBox.Show("No certificate is currently loaded.","Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("No certificate is currently loaded.", "Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             PEMCertificateVerification();
+        }
+        private void listView_VerificationDetail_KeyDown(object sender, KeyEventArgs e) // "Ctrl + C" tuş kombinasyonuna basıldığında çağrılan metot. ---------------------------------------------------------
+        {
+            if (e.Control && e.KeyCode == Keys.C)
+            {
+                var selectedItems = listView_VerificationDetail.SelectedItems;
+                if (selectedItems.Count == 0)
+                    return;
+                var lines = new List<string>();
+                foreach (ListViewItem item in selectedItems)
+                {
+                    lines.Add(string.Join("\t", item.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(subItem => subItem.Text)));
+                }
+                Clipboard.SetText(string.Join(Environment.NewLine, lines));
+                e.Handled = true;
+            }
+        }
+        private void listView_SecurityAnalysis_KeyDown(object sender, KeyEventArgs e) // "Ctrl + C" tuş kombinasyonuna basıldığında çağrılan metot. ---------------------------------------------------------
+        {
+            if (e.Control && e.KeyCode == Keys.C)
+            {
+                var selectedItems = listView_SecurityAnalysis.SelectedItems;
+                if (selectedItems.Count == 0)
+                    return;
+                var lines = new List<string>();
+                foreach (ListViewItem item in selectedItems)
+                {
+                    lines.Add(string.Join("\t", item.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(subItem => subItem.Text)));
+                }
+                Clipboard.SetText(string.Join(Environment.NewLine, lines));
+                e.Handled = true;
+            }
+        }
+        private void button_CRLFileView_Click(object sender, EventArgs e)
+        {
+            if (_crlFile == null)
+                return;
+            DialogResult result = MessageBox.Show("Certificate Revocation List:\r\n\r\n" + _crlFile.Subject + "\r\n\r\nDo you want to save this CRL?", "CRL Information", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (result == DialogResult.Yes)
+                _certificateFileService.SaveFile(_crlFile);
+        }
+        private void button_AIACertView_Click(object sender, EventArgs e)
+        {
+            if (_aiaIssuerFile == null)
+                return;
+            DialogResult result = MessageBox.Show("Certificate Subject:\r\n\r\n" + _aiaIssuerFile.Subject + "\r\n\r\nDo you want to save this certificate?", "AIA Issuer Certificate", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (result == DialogResult.Yes)
+                _certificateFileService.SaveFile(_aiaIssuerFile);
+        }
+        private void button_OCSPCertView_Click(object sender, EventArgs e)
+        {
+            if (_ocspResponderFile == null)
+                return;
+            DialogResult result = MessageBox.Show("Certificate Subject:\r\n\r\n" + _ocspResponderFile.Subject + "\r\n\r\nDo you want to save this certificate?", "OCSP Responder Certificate", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (result == DialogResult.Yes)
+                _certificateFileService.SaveFile(_ocspResponderFile);
         }
     }
 }

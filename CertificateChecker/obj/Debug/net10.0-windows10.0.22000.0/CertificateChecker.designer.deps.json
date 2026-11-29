@@ -10,7 +10,8 @@
         "runtime": {
           "lib/netstandard2.0/BouncyCastle.Crypto.dll": {
             "assemblyVersion": "0.0.0.0",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "BouncyCastle.Crypto.dll"
           }
         }
       },
@@ -18,29 +19,34 @@
         "runtime": {
           "lib/netstandard2.1/System.Data.SQLite.dll": {
             "assemblyVersion": "1.0.119.0",
-            "fileVersion": "1.0.119.0"
+            "fileVersion": "1.0.119.0",
+            "localPath": "System.Data.SQLite.dll"
           }
         },
         "runtimeTargets": {
           "runtimes/linux-x64/native/SQLite.Interop.dll": {
             "rid": "linux-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/linux-x64/native/SQLite.Interop.dll"
           },
           "runtimes/osx-x64/native/SQLite.Interop.dll": {
             "rid": "osx-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/osx-x64/native/SQLite.Interop.dll"
           },
           "runtimes/win-x64/native/SQLite.Interop.dll": {
             "rid": "win-x64",
             "assetType": "native",
-            "fileVersion": "1.0.119.0"
+            "fileVersion": "1.0.119.0",
+            "localPath": "runtimes/win-x64/native/SQLite.Interop.dll"
           },
           "runtimes/win-x86/native/SQLite.Interop.dll": {
             "rid": "win-x86",
             "assetType": "native",
-            "fileVersion": "1.0.119.0"
+            "fileVersion": "1.0.119.0",
+            "localPath": "runtimes/win-x86/native/SQLite.Interop.dll"
           }
         }
       },

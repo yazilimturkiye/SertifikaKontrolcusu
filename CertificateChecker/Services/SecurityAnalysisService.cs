@@ -1,4 +1,4 @@
-﻿using System;
+﻿using System; //yazilimturkiye.com 03.07.2021 Tüm hakları saklıdır.
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
@@ -9,7 +9,7 @@ namespace CertificateChecker.Services
 {
     public class SecurityAnalysisService
     {
-        public List<SecurityCheckResult> Analyze(X509Certificate2 certificate)
+        public List<SecurityCheckResult> Analyze(X509Certificate2 certificate) // Güvenlik analizi metodu ------------------------------------------------------
         {
             var results = new List<SecurityCheckResult>();
 
@@ -34,12 +34,12 @@ namespace CertificateChecker.Services
             return results;
         }
 
-        private void CheckCertificateVersion(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckCertificateVersion(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika versiyonu kontrol metodu ------------------------------------------------------
         {
             int version = certificate.Version;
             Add(results,"Certificate Version",version == 3 ? "OK" : "REVIEW",$"X.509 version: v{version}.");
         }
-        private void CheckSerialNumber(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckSerialNumber(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika seri numarası kontrol metodu ------------------------------------------------------
         {
             byte[] serialBytes = certificate.GetSerialNumber();
             string serial = certificate.SerialNumber ?? string.Empty;
@@ -59,7 +59,7 @@ namespace CertificateChecker.Services
             }
             Add(results,"Serial Number Length","INFO",$"Serial number representation: {serialBytes.Length} bytes.");
         }
-        private void CheckSubjectAndIssuer(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckSubjectAndIssuer(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika subject ve issuer kontrol metodu ------------------------------------------------------
         {
             string subject = certificate.Subject ?? string.Empty;
             string issuer = certificate.Issuer ?? string.Empty;
@@ -68,7 +68,7 @@ namespace CertificateChecker.Services
             bool sameName = string.Equals(subject, issuer, StringComparison.OrdinalIgnoreCase);
             Add(results,"Subject / Issuer","INFO",sameName? "Subject and Issuer names are identical. This can indicate a self-issued certificate; it does not prove that the certificate is self-signed.": "Subject and Issuer names differ.");
         }
-        private void CheckSignatureAlgorithm(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckSignatureAlgorithm(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika imzalama algoritması kontrol metodu ------------------------------------------------------
         {
             string algorithm = certificate.SignatureAlgorithm?.FriendlyName ?? "Unknown";
             string oid = certificate.SignatureAlgorithm?.Value ?? string.Empty;
@@ -97,7 +97,7 @@ namespace CertificateChecker.Services
             }
             Add(results, "Signature Algorithm", "REVIEW", $"Algorithm requires review: {algorithm} ({oid}).");
         }
-        private void CheckPublicKey(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckPublicKey(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika public key kontrol metodu ------------------------------------------------------
         {
             using RSA rsa = certificate.GetRSAPublicKey();
             if (rsa != null)
@@ -144,7 +144,7 @@ namespace CertificateChecker.Services
             }
             Add(results,"Public Key Algorithm","REVIEW","Public key algorithm is unsupported or could not be identified by the available providers.");
         }
-        private void CheckValidity(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckValidity(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika geçerlilik kontrol metodu ------------------------------------------------------
         {
             DateTime now = DateTime.Now;
             DateTime notBefore = certificate.NotBefore;
@@ -179,7 +179,7 @@ namespace CertificateChecker.Services
                 Add(results,"Expiration","INFO",$"Certificate expires in {Math.Ceiling(remainingDays):N0} days.");
             }
         }
-        private void CheckBasicConstraints(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckBasicConstraints(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika basic constraints kontrol metodu ------------------------------------------------------
         {
             foreach (X509Extension extension in certificate.Extensions)
             {
@@ -192,7 +192,7 @@ namespace CertificateChecker.Services
             }
             Add(results,"Basic Constraints","REVIEW","Basic Constraints extension is missing. Whether this is acceptable depends on the certificate profile.");
         }
-        private void CheckKeyUsage(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckKeyUsage(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika key usage kontrol metodu ------------------------------------------------------
         {
             foreach (X509Extension extension in certificate.Extensions)
             {
@@ -204,7 +204,7 @@ namespace CertificateChecker.Services
             }
             Add(results,"Key Usage","REVIEW","Key Usage extension is missing. Requirements depend on the certificate's intended purpose.");
         }
-        private void CheckExtendedKeyUsage(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckExtendedKeyUsage(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika extended key usage kontrol metodu ------------------------------------------------------
         {
             foreach (X509Extension extension in certificate.Extensions)
             {
@@ -223,7 +223,7 @@ namespace CertificateChecker.Services
             }
             Add(results,"Extended Key Usage","REVIEW","Extended Key Usage extension is missing. Requirements depend on the certificate's intended purpose.");
         }
-        private void CheckSubjectAlternativeName(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckSubjectAlternativeName(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika subject alternative name kontrol metodu ------------------------------------------------------
         {
             foreach (X509Extension extension in certificate.Extensions)
             {
@@ -235,7 +235,7 @@ namespace CertificateChecker.Services
             }
             Add(results,"Subject Alternative Name","REVIEW","SAN extension is missing. Check whether it is required for the certificate's intended purpose.");
         }
-        private void CheckCertificatePolicies(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckCertificatePolicies(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika certificate policies kontrol metodu ------------------------------------------
         {
             foreach (X509Extension extension in certificate.Extensions)
             {
@@ -247,7 +247,7 @@ namespace CertificateChecker.Services
             }
             Add(results,"Certificate Policies","INFO","Certificate Policies extension is not present.");
         }
-        private void CheckCriticalExtensions(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckCriticalExtensions(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika critical extensions kontrol metodu ------------------------------------------------------
         {
             var criticalOids = new List<string>();
             foreach (X509Extension extension in certificate.Extensions)
@@ -260,7 +260,7 @@ namespace CertificateChecker.Services
             Add(results,"Critical Extensions","INFO",criticalOids.Count == 0? "No critical extensions are marked.": $"Critical extensions ({criticalOids.Count}): {string.Join("; ", criticalOids)}.");
         }
 
-        private void CheckDuplicateExtensions(X509Certificate2 certificate, List<SecurityCheckResult> results)
+        private void CheckDuplicateExtensions(X509Certificate2 certificate, List<SecurityCheckResult> results) // Sertifika duplicate extensions kontrol metodu ------------------------------------------------------
         {
             var duplicateOids = certificate.Extensions.Cast<X509Extension>().Where(extension => !string.IsNullOrWhiteSpace(extension.Oid?.Value)).GroupBy(extension => extension.Oid!.Value).Where(group => group.Count() > 1).Select(group => group.Key).ToList();
             if (duplicateOids.Count == 0)
@@ -272,7 +272,7 @@ namespace CertificateChecker.Services
                 Add(results,"Duplicate Extensions","REVIEW",$"Repeated extension OIDs detected: {string.Join(", ", duplicateOids)}.");
             }
         }
-        private void Add(List<SecurityCheckResult> results,string component,string status,string description)
+        private void Add(List<SecurityCheckResult> results,string component,string status,string description) // Güvenlik kontrol sonucu ekleme metodu ------------------------------------------------------
         {
             results.Add(new SecurityCheckResult
             {

@@ -10,21 +10,21 @@
         "dependencies": {
           "BouncyCastle.NetCore": "2.2.1",
           "System.Data.SQLite.Core": "1.0.119",
-          "runtimepack.Microsoft.Windows.SDK.NET.Ref": "10.0.22000.57"
+          "runtimepack.Microsoft.Windows.SDK.NET.Ref": "10.0.22000.87"
         },
         "runtime": {
           "CertificateChecker.dll": {}
         }
       },
-      "runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.22000.57": {
+      "runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.22000.87": {
         "runtime": {
           "Microsoft.Windows.SDK.NET.dll": {
             "assemblyVersion": "10.0.22000.38",
-            "fileVersion": "10.0.22000.55"
+            "fileVersion": "10.0.22000.86"
           },
           "WinRT.Runtime.dll": {
-            "assemblyVersion": "2.2.0.0",
-            "fileVersion": "2.2.0.48161"
+            "assemblyVersion": "2.3.1.0",
+            "fileVersion": "2.3.1.54291"
           }
         }
       },
@@ -32,7 +32,8 @@
         "runtime": {
           "lib/netstandard2.0/BouncyCastle.Crypto.dll": {
             "assemblyVersion": "0.0.0.0",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "BouncyCastle.Crypto.dll"
           }
         }
       },
@@ -40,29 +41,34 @@
         "runtime": {
           "lib/netstandard2.1/System.Data.SQLite.dll": {
             "assemblyVersion": "1.0.119.0",
-            "fileVersion": "1.0.119.0"
+            "fileVersion": "1.0.119.0",
+            "localPath": "System.Data.SQLite.dll"
           }
         },
         "runtimeTargets": {
           "runtimes/linux-x64/native/SQLite.Interop.dll": {
             "rid": "linux-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/linux-x64/native/SQLite.Interop.dll"
           },
           "runtimes/osx-x64/native/SQLite.Interop.dll": {
             "rid": "osx-x64",
             "assetType": "native",
-            "fileVersion": "0.0.0.0"
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/osx-x64/native/SQLite.Interop.dll"
           },
           "runtimes/win-x64/native/SQLite.Interop.dll": {
             "rid": "win-x64",
             "assetType": "native",
-            "fileVersion": "1.0.119.0"
+            "fileVersion": "1.0.119.0",
+            "localPath": "runtimes/win-x64/native/SQLite.Interop.dll"
           },
           "runtimes/win-x86/native/SQLite.Interop.dll": {
             "rid": "win-x86",
             "assetType": "native",
-            "fileVersion": "1.0.119.0"
+            "fileVersion": "1.0.119.0",
+            "localPath": "runtimes/win-x86/native/SQLite.Interop.dll"
           }
         }
       },
@@ -79,7 +85,7 @@
       "serviceable": false,
       "sha512": ""
     },
-    "runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.22000.57": {
+    "runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.22000.87": {
       "type": "runtimepack",
       "serviceable": false,
       "sha512": ""
