@@ -5,11 +5,11 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 using CertificateChecker.Models;
 using CertificateChecker.Services;
 
@@ -26,6 +26,7 @@ namespace CertificateChecker
                 (this.ParentForm as Form1)?.SetPageTitle("Verification > File Verification");
             };
         }
+        private int _validationRequestId;
         private string File_Path;
         private string File_Name;
         private X509Certificate2 CurrentCertificate;
@@ -33,6 +34,23 @@ namespace CertificateChecker
         private CertificateFileInfo _ocspResponderFile;
         private CertificateFileInfo _aiaIssuerFile;
         private CertificateFileInfo _crlFile;
+        private sealed class FileVerificationResult
+        {
+            public X509Certificate2 Certificate { get; set; }
+            public CertificateDetails Details { get; set; }
+            public X509Chain Chain { get; set; }
+            public X509Chain ValidationChain { get; set; }
+            public bool IsChainValid { get; set; }
+            public List<SecurityCheckResult> SecurityResults { get; set; }
+            public List<VerificationCheckResult> VerificationResults { get; set; }
+
+            public CertificateFileInfo CrlFile { get; set; }
+            public CertificateFileInfo AiaIssuerFile { get; set; }
+            public CertificateFileInfo OcspResponderFile { get; set; }
+            public List<VerificationCheckResult> CrlResults { get; set; }
+            public List<VerificationCheckResult> AiaResults { get; set; }
+            public List<VerificationCheckResult> OcspResults { get; set; }
+        }
         private readonly CertificateParsingService _certificateParsingService = new CertificateParsingService();
         private void SetupToolTips() // UI öğeleri için araç ipuçlarını ayarlayan metot. ---------------------------------------------------------
         {
@@ -604,12 +622,9 @@ namespace CertificateChecker
                 MessageBox.Show("OCSP download failed.\r\n\r\n" + ex.Message, "OCSP Downloader", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
-        private void CertificateChain(X509Certificate2 sertifika, System.Windows.Forms.TreeView treeView) //Sertifika Zinciri oluşturan metot. ---------------------------------------------------------
+        private void CertificateChain(X509Chain zincir, System.Windows.Forms.TreeView treeView) //Sertifika zincirini TreeView kontrolüne ekleyen metot. ---------------------------------------------------------
         {
             treeView.Nodes.Clear();
-            X509Chain zincir = new X509Chain();
-            zincir.ChainPolicy.RevocationMode = X509RevocationMode.Online;
-            zincir.Build(sertifika);
             Label_TotalChain.Text = zincir.ChainElements.Count.ToString();
             TreeNode currentNode = null;
             for (int i = zincir.ChainElements.Count - 1; i >= 0; i--)
@@ -617,15 +632,10 @@ namespace CertificateChecker
                 var element = zincir.ChainElements[i];
                 string subject = element.Certificate.Subject;
                 string cn = GetCommonName(subject);
-
                 if (currentNode == null)
-                {
                     currentNode = treeView.Nodes.Add(cn);
-                }
                 else
-                {
                     currentNode = currentNode.Nodes.Add(cn);
-                }
             }
             treeView.ExpandAll();
         }
@@ -634,13 +644,97 @@ namespace CertificateChecker
             var match = System.Text.RegularExpressions.Regex.Match(subject, @"CN\s*=\s*([^,]+)");
             return match.Success ? match.Groups[1].Value.Trim() : subject;
         }
-        public void FileCertificateVerification() //Sertifika dosyasını doğrulayan ve bilgilerini ayrıştıran metot. ---------------------------------------------------------
+        private void SetVerificationButtonsEnabled(bool enabled) //Doğrulama butonlarının etkinliğini ayarlayan metot. ---------------------------------------------------------
         {
+            Buton_Dosya_Sec.Enabled = enabled;
+            Buton_Goruntule.Enabled = enabled;
+            Button_CPS.Enabled = enabled;
+            Button_Terminal.Enabled = enabled;
+            Button_RetrivalTool.Enabled = enabled;
+            Button_Result_Recheck.Enabled = enabled;
+            button_eku_recheck.Enabled = enabled;
+            button_san_recheck.Enabled = enabled;
+            button_crl_downloader.Enabled = false;
+            button_aia_downloader.Enabled = false;
+            button_ocsp_downloader.Enabled = false;
+            button_crl_recheck.Enabled = false;
+            button_aia_recheck.Enabled = false;
+            button_ocsp_recheck.Enabled = false;
+            button_CRLFileView.Enabled = false;
+            button_AIACertView.Enabled = false;
+            button_OCSPCertView.Enabled = false;
+        }
+        private List<string> GetUrlsFromText(string text) //CRL, AIA ve OCSP adreslerini metin içinden ayıklayan metot. ---------------------------------------------------------
+        {
+            return text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Trim())
+                .Where(x => !string.IsNullOrWhiteSpace(x) && x != "No URI found" && x != "Not Found")
+                .Select(x =>
+                {
+                    int http = x.IndexOf("http://", StringComparison.OrdinalIgnoreCase);
+                    int https = x.IndexOf("https://", StringComparison.OrdinalIgnoreCase);
+                    int index;
+                    if (http >= 0 && https >= 0)
+                        index = Math.Min(http, https);
+                    else if (http >= 0)
+                        index = http;
+                    else
+                        index = https;
+                    return index >= 0 ? x.Substring(index).Trim() : null;
+                })
+                .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        public async Task FileCertificateVerification() //Dosya sertifikasını doğrulayan metot. ---------------------------------------------------------
+        {
+            int requestId = ++_validationRequestId;
             try
             {
-                X509Certificate2 sertifika = new X509Certificate2(File_Path);
-                CurrentCertificate = sertifika;
-                CertificateDetails details = _certificateParsingService.Parse(sertifika);
+                SetVerificationButtonsEnabled(false);
+                Textbox_Durum.Text = "File verification in progress...";
+                PictureBox_Durum.Image = null;
+                listView_VerificationDetail.Items.Clear();
+                listView_SecurityAnalysis.Items.Clear();
+                pictureBox_CDP.Image = null;
+                pictureBox_AIA.Image = null;
+                pictureBox_OCSP.Image = null;
+                string filePath = File_Path;
+                FileVerificationResult result = await Task.Run(() =>
+                {
+                    var verification = new FileVerificationResult();
+                    X509Certificate2 certificate = X509CertificateLoader.LoadCertificateFromFile(filePath);
+                    verification.Certificate = certificate;
+                    verification.Details = _certificateParsingService.Parse(certificate);
+                    verification.Chain = new X509Chain();
+                    verification.Chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+                    verification.Chain.Build(certificate);
+                    verification.ValidationChain = new X509Chain();
+                    verification.ValidationChain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+                    verification.ValidationChain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain;
+                    verification.IsChainValid = verification.ValidationChain.Build(certificate);
+                    verification.SecurityResults = new SecurityAnalysisService().Analyze(certificate);
+                    List<string> crlUrls = GetUrlsFromText(verification.Details.CrlText);
+                    List<string> aiaUrls = GetUrlsFromText(verification.Details.AiaText);
+                    List<string> ocspUrls = GetUrlsFromText(verification.Details.OcspText);
+                    verification.VerificationResults = new List<VerificationCheckResult>();
+                    var cdpService = new CdpValidationService();
+                    VerificationCheckResult cdpResult = cdpService.Validate(certificate, crlUrls);
+                    verification.CrlFile = cdpService.ValidatedCrlFile;
+                    verification.CrlResults = new List<VerificationCheckResult> { cdpResult };
+                    verification.VerificationResults.Add(cdpResult);
+                    var aiaService = new AiaValidationService();
+                    verification.AiaResults = aiaService.Validate(certificate, aiaUrls);
+                    verification.AiaIssuerFile = aiaService.ValidatedIssuerFile;
+                    verification.VerificationResults.AddRange( verification.AiaResults);
+                    var ocspService = new OcspValidationService();
+                    verification.OcspResults = ocspService.Validate(certificate, ocspUrls);
+                    verification.OcspResponderFile = ocspService.ValidatedResponderFile;
+                    verification.VerificationResults.AddRange( verification.OcspResults);
+                    return verification;
+                });
+                if (requestId != _validationRequestId || IsDisposed)
+                    return;
+                CurrentCertificate = result.Certificate;
+                CertificateDetails details = result.Details;
                 Textbox_Verilen.Text = details.Subject;
                 Textbox_Veren.Text = details.Issuer;
                 Textbox_Serino.Text = details.SerialNumber;
@@ -659,19 +753,44 @@ namespace CertificateChecker
                 TextBox_OCSP.Text = details.OcspText;
                 TextBox_EKU.Text = details.EkuText;
                 TextBox_SAN.Text = details.SanText;
-                button_eku_recheck.Enabled = true;
-                button_san_recheck.Enabled = true;
-                Button_Result_Recheck.Enabled = true;
-                X509Chain chain = new X509Chain();
-                chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
-                chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain;
-                CertificateChain(sertifika, TreeView_Chain);
-                CertificateDatesCheck(sertifika.NotBefore, sertifika.NotAfter);
-                UpdateDownloadButtons();
-                bool isChainValid = chain.Build(sertifika);
-                RefreshSecurityReport();
-                RefreshVerificationReport();
-                if (isChainValid)
+                CertificateChain(result.Chain, TreeView_Chain);
+                CertificateDatesCheck(result.Certificate.NotBefore,result.Certificate.NotAfter);
+                listView_SecurityAnalysis.BeginUpdate();
+                try
+                {
+                    listView_SecurityAnalysis.Items.Clear();
+                    foreach (SecurityCheckResult securityResult in result.SecurityResults)
+                    {
+                        var item = new ListViewItem(securityResult.Component);
+                        item.SubItems.Add(securityResult.Status);
+                        item.SubItems.Add(securityResult.Description);
+                        item.UseItemStyleForSubItems = false;
+                        Color statusColor = securityResult.Status switch
+                        {
+                            "CRITICAL" => Color.Red,
+                            "WARNING" => Color.DarkOrange,
+                            "OK" => Color.Green,
+                            "INFO" => Color.DodgerBlue,
+                            "UNKNOWN" => Color.Gray,
+                            "REVIEW" => Color.DarkViolet,
+                            _ => Color.Black
+                        };
+                        item.SubItems[1].ForeColor = statusColor;
+                        listView_SecurityAnalysis.Items.Add(item);
+                    }
+                }
+                finally
+                {
+                    listView_SecurityAnalysis.EndUpdate();
+                }
+                _crlFile = result.CrlFile;
+                _aiaIssuerFile = result.AiaIssuerFile;
+                _ocspResponderFile = result.OcspResponderFile;
+                VerificationReportService.Render(listView_VerificationDetail,result.VerificationResults);
+                UpdateVerificationIndicator(pictureBox_CDP, result.CrlResults);
+                UpdateVerificationIndicator(pictureBox_AIA, result.AiaResults);
+                UpdateVerificationIndicator(pictureBox_OCSP, result.OcspResults);
+                if (result.IsChainValid)
                 {
                     Textbox_Durum.Text = "Certificate is Valid and Trusted.";
                     PictureBox_Durum.Image = Properties.Resources.ok;
@@ -680,47 +799,60 @@ namespace CertificateChecker
                 {
                     Textbox_Durum.Text = "Certificate is Invalid!";
                     PictureBox_Durum.Image = Properties.Resources.error;
-                    foreach (X509ChainStatus status in chain.ChainStatus)
+                    foreach (X509ChainStatus status in result.ValidationChain.ChainStatus)
                     {
                         if (status.Status == X509ChainStatusFlags.NotTimeValid)
                         {
-                            DateTime simdiki_zaman = DateTime.Now;
-                            DateTime baslangic_zamani = DateTime.Parse(Textbox_Baslangic.Text);
-                            DateTime bitis_zamani = DateTime.Parse(Textbox_Bitis.Text);
-                            if (baslangic_zamani > simdiki_zaman)
+                            DateTime now = DateTime.Now;
+                            if (details.NotBefore > now)
                             {
                                 PictureBox_Durum.Image = Properties.Resources.ok;
-                                Textbox_Durum.Text = "Certificate is Not Yet Valid (Start date is in the future).";
+                                Textbox_Durum.Text ="Certificate is Not Yet Valid (Start date is in the future).";
                             }
-                            else if (bitis_zamani < simdiki_zaman)
+                            else if (details.NotAfter < now)
                             {
                                 PictureBox_Durum.Image = Properties.Resources.error;
-                                Textbox_Durum.Text = "Certificate is Expired (Validity period has ended).";
+                                Textbox_Durum.Text ="Certificate is Expired (Validity period has ended).";
                             }
                             break;
                         }
                         else if (status.Status == X509ChainStatusFlags.Revoked)
                         {
-                            Textbox_Durum.Text = "Certificate has been Revoked by the issuing authority.";
+                            Textbox_Durum.Text ="Certificate has been Revoked by the issuing authority.";
                             break;
                         }
                         else if (status.Status == X509ChainStatusFlags.UntrustedRoot)
                         {
-                            Textbox_Durum.Text = "Untrusted Root: The root certificate is not trusted on this machine.";
-
+                            Textbox_Durum.Text ="Untrusted Root: The root certificate is not trusted on this machine.";
                             break;
                         }
                         else
                         {
-                            Textbox_Durum.Text = "Invalid: " + status.StatusInformation;
+                            Textbox_Durum.Text ="Invalid: " + status.StatusInformation;
                         }
                     }
                 }
+
+                SetVerificationButtonsEnabled(true);
+                Button_Result_Recheck.Enabled = true;
+                button_eku_recheck.Enabled = true;
+                button_san_recheck.Enabled = true;
+                button_CRLFileView.Enabled = _crlFile != null;
+                button_AIACertView.Enabled = _aiaIssuerFile != null;
+                button_OCSPCertView.Enabled = _ocspResponderFile != null;
+                UpdateDownloadButtons();
             }
             catch (Exception)
             {
-                MessageBox.Show("Please select a valid certificate file. Valid file extensions:\n.cer, .crt, .exe, .pem, etc.", "Invalid File", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (requestId != _validationRequestId || IsDisposed)
+                    return;
+                Textbox_Durum.Text = "Certificate verification failed.";
+                PictureBox_Durum.Image = Properties.Resources.error;
+                MessageBox.Show("Please select a valid certificate file. Valid file extensions:\n.cer, .crt, .exe, .pem, etc.","Invalid File",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                SetVerificationButtonsEnabled(false);
+                Buton_Dosya_Sec.Enabled = true;
             }
+            Buton_Dosya_Sec.Focus();
         }
         private string GetCertificatePolicyUrl(X509Certificate2 cert) //Sertifika politikalarından URL'yi ayıklayan metot. ---------------------------------------------------------
         {
@@ -744,7 +876,7 @@ namespace CertificateChecker
             }
             return null;
         }
-        private void Buton_Dosya_Sec_Click(object sender, EventArgs e) //Sertifika dosyasını seçmemizi sağlayan metot. ---------------------------------------------------------
+        private async void Buton_Dosya_Sec_Click(object sender, EventArgs e) //Sertifika dosyasını seçmemizi sağlayan metot. ---------------------------------------------------------
         {
             OpenFileDialog DosyaAc = new OpenFileDialog();
             DosyaAc.Title = "Please Select Certificate File...";
@@ -753,17 +885,13 @@ namespace CertificateChecker
             DosyaAc.Multiselect = false;
             if (DosyaAc.ShowDialog() == DialogResult.OK)
             {
+                ++_validationRequestId;
                 ClearFileUI();
                 File_Name = DosyaAc.SafeFileName;
                 File_Path = DosyaAc.FileName;
-                FileInfo DosyaAcInfo = new FileInfo(File_Path);
                 Textbox_DosyaAdi.Text = File_Name;
                 Textbox_DosyaYolu.Text = File_Path;
-                FileCertificateVerification();
-                Buton_Goruntule.Enabled = true;
-                Button_CPS.Enabled = true;
-                Button_Terminal.Enabled = true;
-                Button_RetrivalTool.Enabled = true;
+                await FileCertificateVerification();
             }
         }
         private void Buton_Goruntule_Click(object sender, EventArgs e) //Sertifika dosyasını görüntülememizi sağlayan metot. ---------------------------------------------------------
@@ -781,8 +909,7 @@ namespace CertificateChecker
         {
             try
             {
-                X509Certificate2 cert = new X509Certificate2(File_Path);
-
+                X509Certificate2 cert = X509CertificateLoader.LoadCertificateFromFile(File_Path);
                 string certificatePolicyUrl = GetCertificatePolicyUrl(cert);
                 if (!string.IsNullOrEmpty(certificatePolicyUrl))
                 {
@@ -1393,14 +1520,14 @@ namespace CertificateChecker
                 MessageBox.Show("OCSP recheck failed.\r\n\r\n" + ex.Message, "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
-        private void Button_Result_Recheck_Click(object sender, EventArgs e) // "Recheck" butonuna tıklandığında tüm doğrulamaları yeniden çalıştıran metot. ---------------------------------------------------------
+        private async void Button_Result_Recheck_Click(object sender, EventArgs e) // "Recheck" butonuna tıklandığında tüm doğrulamaları yeniden çalıştıran metot. ---------------------------------------------------------
         {
             if (CurrentCertificate == null || string.IsNullOrWhiteSpace(File_Path))
             {
-                MessageBox.Show("No certificate is currently loaded. Please select a certificate first.", "Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("No certificate is currently loaded. Please select a certificate first.","Recheck",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                 return;
             }
-            FileCertificateVerification();
+            await FileCertificateVerification();
         }
         private void button_crl_downloader_Click(object sender, EventArgs e) // CRL (Certificate Revocation List) dosyalarını indiren metot. ---------------------------------------------------------
         {

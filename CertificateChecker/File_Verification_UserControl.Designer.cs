@@ -157,7 +157,7 @@
             Button_RetrivalTool.Location = new System.Drawing.Point(437, 120);
             Button_RetrivalTool.Name = "Button_RetrivalTool";
             Button_RetrivalTool.Size = new System.Drawing.Size(35, 35);
-            Button_RetrivalTool.TabIndex = 36;
+            Button_RetrivalTool.TabIndex = 5;
             Button_RetrivalTool.UseVisualStyleBackColor = false;
             Button_RetrivalTool.Click += Button_RetrivalTool_Click;
             // 
@@ -188,7 +188,7 @@
             Button_Terminal.Location = new System.Drawing.Point(478, 120);
             Button_Terminal.Name = "Button_Terminal";
             Button_Terminal.Size = new System.Drawing.Size(35, 35);
-            Button_Terminal.TabIndex = 35;
+            Button_Terminal.TabIndex = 4;
             Button_Terminal.UseVisualStyleBackColor = false;
             Button_Terminal.Click += Button_Terminal_Click;
             // 
@@ -204,7 +204,7 @@
             Buton_Dosya_Sec.Location = new System.Drawing.Point(118, 79);
             Buton_Dosya_Sec.Name = "Buton_Dosya_Sec";
             Buton_Dosya_Sec.Size = new System.Drawing.Size(477, 35);
-            Buton_Dosya_Sec.TabIndex = 6;
+            Buton_Dosya_Sec.TabIndex = 1;
             Buton_Dosya_Sec.Text = "Select Certificate File";
             Buton_Dosya_Sec.UseVisualStyleBackColor = false;
             Buton_Dosya_Sec.Click += Buton_Dosya_Sec_Click;
@@ -221,7 +221,7 @@
             Buton_Goruntule.Location = new System.Drawing.Point(560, 120);
             Buton_Goruntule.Name = "Buton_Goruntule";
             Buton_Goruntule.Size = new System.Drawing.Size(35, 35);
-            Buton_Goruntule.TabIndex = 7;
+            Buton_Goruntule.TabIndex = 2;
             Buton_Goruntule.UseVisualStyleBackColor = false;
             Buton_Goruntule.Click += Buton_Goruntule_Click;
             // 
@@ -237,7 +237,7 @@
             Button_CPS.Location = new System.Drawing.Point(519, 120);
             Button_CPS.Name = "Button_CPS";
             Button_CPS.Size = new System.Drawing.Size(35, 35);
-            Button_CPS.TabIndex = 8;
+            Button_CPS.TabIndex = 3;
             Button_CPS.UseVisualStyleBackColor = false;
             Button_CPS.Click += Button_CPS_Click;
             // 
@@ -273,7 +273,7 @@
             Textbox_DosyaYolu.Name = "Textbox_DosyaYolu";
             Textbox_DosyaYolu.ReadOnly = true;
             Textbox_DosyaYolu.Size = new System.Drawing.Size(477, 26);
-            Textbox_DosyaYolu.TabIndex = 2;
+            Textbox_DosyaYolu.TabIndex = 7;
             // 
             // Textbox_DosyaAdi
             // 
@@ -284,7 +284,7 @@
             Textbox_DosyaAdi.Name = "Textbox_DosyaAdi";
             Textbox_DosyaAdi.ReadOnly = true;
             Textbox_DosyaAdi.Size = new System.Drawing.Size(477, 26);
-            Textbox_DosyaAdi.TabIndex = 1;
+            Textbox_DosyaAdi.TabIndex = 6;
             // 
             // groupBox_CertInfo1
             // 
@@ -329,7 +329,7 @@
             TextBox_Thumbprint.Name = "TextBox_Thumbprint";
             TextBox_Thumbprint.ReadOnly = true;
             TextBox_Thumbprint.Size = new System.Drawing.Size(476, 26);
-            TextBox_Thumbprint.TabIndex = 37;
+            TextBox_Thumbprint.TabIndex = 19;
             // 
             // label_Thumbprint
             // 
@@ -352,7 +352,7 @@
             TextBox_Policy.ReadOnly = true;
             TextBox_Policy.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             TextBox_Policy.Size = new System.Drawing.Size(476, 116);
-            TextBox_Policy.TabIndex = 35;
+            TextBox_Policy.TabIndex = 20;
             // 
             // label_SHA
             // 
@@ -373,7 +373,7 @@
             TextBox_ski.Name = "TextBox_ski";
             TextBox_ski.ReadOnly = true;
             TextBox_ski.Size = new System.Drawing.Size(476, 26);
-            TextBox_ski.TabIndex = 18;
+            TextBox_ski.TabIndex = 11;
             // 
             // Label_Ski
             // 
@@ -394,7 +394,7 @@
             TextBox_aki.Name = "TextBox_aki";
             TextBox_aki.ReadOnly = true;
             TextBox_aki.Size = new System.Drawing.Size(476, 26);
-            TextBox_aki.TabIndex = 17;
+            TextBox_aki.TabIndex = 10;
             // 
             // Label_Aki
             // 
@@ -415,7 +415,7 @@
             TextBox_Publickey.Name = "TextBox_Publickey";
             TextBox_Publickey.ReadOnly = true;
             TextBox_Publickey.Size = new System.Drawing.Size(200, 26);
-            TextBox_Publickey.TabIndex = 26;
+            TextBox_Publickey.TabIndex = 18;
             // 
             // label5
             // 
@@ -436,7 +436,7 @@
             Textbox_Constraints.Name = "Textbox_Constraints";
             Textbox_Constraints.ReadOnly = true;
             Textbox_Constraints.Size = new System.Drawing.Size(476, 26);
-            Textbox_Constraints.TabIndex = 22;
+            Textbox_Constraints.TabIndex = 14;
             // 
             // Label_Constraints
             // 
@@ -458,7 +458,7 @@
             Textbox_Verilen.Name = "Textbox_Verilen";
             Textbox_Verilen.ReadOnly = true;
             Textbox_Verilen.Size = new System.Drawing.Size(476, 70);
-            Textbox_Verilen.TabIndex = 16;
+            Textbox_Verilen.TabIndex = 8;
             // 
             // Label_Verilen
             // 
@@ -479,7 +479,7 @@
             Textbox_Usage.Name = "Textbox_Usage";
             Textbox_Usage.ReadOnly = true;
             Textbox_Usage.Size = new System.Drawing.Size(476, 26);
-            Textbox_Usage.TabIndex = 21;
+            Textbox_Usage.TabIndex = 13;
             // 
             // Label_Usage
             // 
@@ -500,7 +500,7 @@
             Textbox_Bitis.Name = "Textbox_Bitis";
             Textbox_Bitis.ReadOnly = true;
             Textbox_Bitis.Size = new System.Drawing.Size(200, 26);
-            Textbox_Bitis.TabIndex = 24;
+            Textbox_Bitis.TabIndex = 16;
             // 
             // Label_Bitis
             // 
@@ -521,7 +521,7 @@
             Textbox_Serino.Name = "Textbox_Serino";
             Textbox_Serino.ReadOnly = true;
             Textbox_Serino.Size = new System.Drawing.Size(476, 26);
-            Textbox_Serino.TabIndex = 19;
+            Textbox_Serino.TabIndex = 12;
             // 
             // Textbox_Baslangic
             // 
@@ -531,7 +531,7 @@
             Textbox_Baslangic.Name = "Textbox_Baslangic";
             Textbox_Baslangic.ReadOnly = true;
             Textbox_Baslangic.Size = new System.Drawing.Size(200, 26);
-            Textbox_Baslangic.TabIndex = 23;
+            Textbox_Baslangic.TabIndex = 15;
             // 
             // Label_Baslangic
             // 
@@ -574,7 +574,7 @@
             Textbox_Algoritma.Name = "Textbox_Algoritma";
             Textbox_Algoritma.ReadOnly = true;
             Textbox_Algoritma.Size = new System.Drawing.Size(200, 26);
-            Textbox_Algoritma.TabIndex = 25;
+            Textbox_Algoritma.TabIndex = 17;
             // 
             // Textbox_Veren
             // 
@@ -585,7 +585,7 @@
             Textbox_Veren.Name = "Textbox_Veren";
             Textbox_Veren.ReadOnly = true;
             Textbox_Veren.Size = new System.Drawing.Size(476, 70);
-            Textbox_Veren.TabIndex = 15;
+            Textbox_Veren.TabIndex = 9;
             // 
             // Label_Veren
             // 
@@ -641,7 +641,7 @@
             tabControl1.Name = "tabControl1";
             tabControl1.SelectedIndex = 0;
             tabControl1.Size = new System.Drawing.Size(593, 235);
-            tabControl1.TabIndex = 49;
+            tabControl1.TabIndex = 21;
             // 
             // tabPage1
             // 
@@ -826,7 +826,7 @@
             button_CRLFileView.Location = new System.Drawing.Point(564, 443);
             button_CRLFileView.Name = "button_CRLFileView";
             button_CRLFileView.Size = new System.Drawing.Size(30, 30);
-            button_CRLFileView.TabIndex = 52;
+            button_CRLFileView.TabIndex = 32;
             button_CRLFileView.UseVisualStyleBackColor = false;
             button_CRLFileView.Click += button_CRLFileView_Click;
             // 
@@ -839,7 +839,7 @@
             button_AIACertView.Location = new System.Drawing.Point(564, 519);
             button_AIACertView.Name = "button_AIACertView";
             button_AIACertView.Size = new System.Drawing.Size(30, 30);
-            button_AIACertView.TabIndex = 51;
+            button_AIACertView.TabIndex = 35;
             button_AIACertView.UseVisualStyleBackColor = false;
             button_AIACertView.Click += button_AIACertView_Click;
             // 
@@ -852,7 +852,7 @@
             button_OCSPCertView.Location = new System.Drawing.Point(564, 595);
             button_OCSPCertView.Name = "button_OCSPCertView";
             button_OCSPCertView.Size = new System.Drawing.Size(30, 30);
-            button_OCSPCertView.TabIndex = 50;
+            button_OCSPCertView.TabIndex = 38;
             button_OCSPCertView.UseVisualStyleBackColor = false;
             button_OCSPCertView.Click += button_OCSPCertView_Click;
             // 
@@ -865,7 +865,7 @@
             Button_Result_Recheck.Location = new System.Drawing.Point(83, 639);
             Button_Result_Recheck.Name = "Button_Result_Recheck";
             Button_Result_Recheck.Size = new System.Drawing.Size(30, 30);
-            Button_Result_Recheck.TabIndex = 48;
+            Button_Result_Recheck.TabIndex = 39;
             Button_Result_Recheck.UseVisualStyleBackColor = false;
             Button_Result_Recheck.Click += Button_Result_Recheck_Click;
             // 
@@ -878,7 +878,7 @@
             button_san_recheck.Location = new System.Drawing.Point(83, 335);
             button_san_recheck.Name = "button_san_recheck";
             button_san_recheck.Size = new System.Drawing.Size(30, 30);
-            button_san_recheck.TabIndex = 47;
+            button_san_recheck.TabIndex = 29;
             button_san_recheck.UseVisualStyleBackColor = false;
             button_san_recheck.Click += button_san_recheck_Click;
             // 
@@ -891,7 +891,7 @@
             button_eku_recheck.Location = new System.Drawing.Point(83, 259);
             button_eku_recheck.Name = "button_eku_recheck";
             button_eku_recheck.Size = new System.Drawing.Size(30, 30);
-            button_eku_recheck.TabIndex = 46;
+            button_eku_recheck.TabIndex = 28;
             button_eku_recheck.UseVisualStyleBackColor = false;
             button_eku_recheck.Click += button_eku_recheck_Click;
             // 
@@ -904,7 +904,7 @@
             button_ocsp_recheck.Location = new System.Drawing.Point(83, 563);
             button_ocsp_recheck.Name = "button_ocsp_recheck";
             button_ocsp_recheck.Size = new System.Drawing.Size(30, 30);
-            button_ocsp_recheck.TabIndex = 45;
+            button_ocsp_recheck.TabIndex = 36;
             button_ocsp_recheck.UseVisualStyleBackColor = false;
             button_ocsp_recheck.Click += button_ocsp_recheck_Click;
             // 
@@ -917,7 +917,7 @@
             button_aia_recheck.Location = new System.Drawing.Point(83, 487);
             button_aia_recheck.Name = "button_aia_recheck";
             button_aia_recheck.Size = new System.Drawing.Size(30, 30);
-            button_aia_recheck.TabIndex = 44;
+            button_aia_recheck.TabIndex = 33;
             button_aia_recheck.UseVisualStyleBackColor = false;
             button_aia_recheck.Click += button_aia_recheck_Click;
             // 
@@ -930,7 +930,7 @@
             button_crl_recheck.Location = new System.Drawing.Point(83, 411);
             button_crl_recheck.Name = "button_crl_recheck";
             button_crl_recheck.Size = new System.Drawing.Size(30, 30);
-            button_crl_recheck.TabIndex = 43;
+            button_crl_recheck.TabIndex = 30;
             button_crl_recheck.UseVisualStyleBackColor = false;
             button_crl_recheck.Click += button_crl_recheck_Click;
             // 
@@ -943,7 +943,7 @@
             button_ocsp_downloader.Location = new System.Drawing.Point(564, 563);
             button_ocsp_downloader.Name = "button_ocsp_downloader";
             button_ocsp_downloader.Size = new System.Drawing.Size(30, 30);
-            button_ocsp_downloader.TabIndex = 42;
+            button_ocsp_downloader.TabIndex = 37;
             button_ocsp_downloader.UseVisualStyleBackColor = false;
             button_ocsp_downloader.Click += button_ocsp_downloader_Click;
             // 
@@ -956,7 +956,7 @@
             button_aia_downloader.Location = new System.Drawing.Point(564, 487);
             button_aia_downloader.Name = "button_aia_downloader";
             button_aia_downloader.Size = new System.Drawing.Size(30, 30);
-            button_aia_downloader.TabIndex = 41;
+            button_aia_downloader.TabIndex = 34;
             button_aia_downloader.UseVisualStyleBackColor = false;
             button_aia_downloader.Click += button_aia_downloader_Click;
             // 
@@ -969,7 +969,7 @@
             button_crl_downloader.Location = new System.Drawing.Point(564, 411);
             button_crl_downloader.Name = "button_crl_downloader";
             button_crl_downloader.Size = new System.Drawing.Size(30, 30);
-            button_crl_downloader.TabIndex = 40;
+            button_crl_downloader.TabIndex = 31;
             button_crl_downloader.UseVisualStyleBackColor = false;
             button_crl_downloader.Click += button_crl_downloader_Click;
             // 
@@ -1013,7 +1013,7 @@
             TextBox_SAN.ReadOnly = true;
             TextBox_SAN.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             TextBox_SAN.Size = new System.Drawing.Size(440, 70);
-            TextBox_SAN.TabIndex = 34;
+            TextBox_SAN.TabIndex = 23;
             // 
             // label_SAN
             // 
@@ -1036,7 +1036,7 @@
             TextBox_EKU.ReadOnly = true;
             TextBox_EKU.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             TextBox_EKU.Size = new System.Drawing.Size(440, 70);
-            TextBox_EKU.TabIndex = 32;
+            TextBox_EKU.TabIndex = 22;
             // 
             // TextBox_AIA
             // 
@@ -1048,7 +1048,7 @@
             TextBox_AIA.ReadOnly = true;
             TextBox_AIA.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             TextBox_AIA.Size = new System.Drawing.Size(440, 70);
-            TextBox_AIA.TabIndex = 30;
+            TextBox_AIA.TabIndex = 25;
             // 
             // TextBox_OCSP
             // 
@@ -1060,7 +1060,7 @@
             TextBox_OCSP.ReadOnly = true;
             TextBox_OCSP.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             TextBox_OCSP.Size = new System.Drawing.Size(440, 70);
-            TextBox_OCSP.TabIndex = 31;
+            TextBox_OCSP.TabIndex = 26;
             // 
             // label_OCSP
             // 
@@ -1094,7 +1094,7 @@
             TextBox_CRL.ReadOnly = true;
             TextBox_CRL.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             TextBox_CRL.Size = new System.Drawing.Size(439, 70);
-            TextBox_CRL.TabIndex = 29;
+            TextBox_CRL.TabIndex = 24;
             // 
             // label_CDP
             // 

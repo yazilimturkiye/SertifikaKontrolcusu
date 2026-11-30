@@ -5,11 +5,12 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Windows.Forms;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace CertificateChecker
 {
@@ -21,7 +22,8 @@ namespace CertificateChecker
         private CertificateFileInfo _crlFile;
         private readonly CertificateParsingService _certificateParsingService = new CertificateParsingService();
         private X509Certificate2 CurrentCertificate;
-        private bool _isProcessingCertificate;
+        private CancellationTokenSource _pemDebounceCts;
+        private int _validationRequestId;
         public PEM_Verification_UserControl()
         {
             InitializeComponent();
@@ -31,6 +33,34 @@ namespace CertificateChecker
             {
                 (this.ParentForm as Form1)?.SetPageTitle("Verification >  PEM / Base64 Verification");
             };
+        }
+        private sealed class PemVerificationResult : IDisposable
+        {
+            public X509Certificate2 Certificate { get; set; }
+            public CertificateDetails Details { get; set; }
+            public X509Chain DisplayChain { get; set; }
+            public X509Chain ValidationChain { get; set; }
+            public bool IsChainValid { get; set; }
+            public List<SecurityCheckResult> SecurityResults { get; set; }
+            public List<VerificationCheckResult> CrlResults { get; set; }
+            public List<VerificationCheckResult> AiaResults { get; set; }
+            public List<VerificationCheckResult> OcspResults { get; set; }
+            public CertificateFileInfo CrlFile { get; set; }
+            public CertificateFileInfo AiaIssuerFile { get; set; }
+            public CertificateFileInfo OcspResponderFile { get; set; }
+            public void Dispose()
+            {
+                Certificate?.Dispose();
+                DisplayChain?.Dispose();
+                ValidationChain?.Dispose();
+            }
+        }
+        private sealed class RecheckResult
+        {
+            public List<VerificationCheckResult> Results { get; set; }
+            public CertificateFileInfo CrlFile { get; set; }
+            public CertificateFileInfo AiaIssuerFile { get; set; }
+            public CertificateFileInfo OcspResponderFile { get; set; }
         }
         private void SetupToolTips()
         {
@@ -70,6 +100,101 @@ namespace CertificateChecker
             toolTip1.SetToolTip(button_CRLFileView, "View the CRL file.");
             toolTip1.SetToolTip(button_OCSPCertView, "View the OCSP responder certificate.");
             toolTip1.SetToolTip(button_AIACertView, "View CA certificate from the AIA address.");
+        }
+        private async Task RunRecheckAsync(string checkName,PictureBox targetPictureBox,Func<X509Certificate2, RecheckResult> validationAction) // Sertifika doğrulama işlemini asenkron olarak çalıştıran metot. ---------------------------------------------------------
+        {
+            if (CurrentCertificate == null)
+            {
+                targetPictureBox.Image = Properties.Resources.warning;
+                PictureBox_Durum.Image = Properties.Resources.warning;
+                Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nNo certificate is currently loaded.";
+                MessageBox.Show("No certificate is currently loaded.",checkName + " Recheck",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                return;
+            }
+            byte[] certificateData = CurrentCertificate.RawData;
+            string certificateThumbprint = CurrentCertificate.Thumbprint;
+            int requestId = _validationRequestId;
+            SetVerificationButtonsEnabled(false);
+            Textbox_Durum.Text = checkName + " verification in progress...";
+            try
+            {
+                RecheckResult result = await Task.Run(() =>
+                {
+                    using (var certificate = X509CertificateLoader.LoadCertificate(certificateData))
+                    {
+                        return validationAction(certificate);
+                    }
+                });
+                if (IsDisposed ||requestId != _validationRequestId ||CurrentCertificate == null || CurrentCertificate.Thumbprint != certificateThumbprint)
+                {
+                    return;
+                }
+                if (result == null || result.Results == null)
+                    throw new InvalidOperationException("Verification result is empty.");
+                foreach (VerificationCheckResult item in result.Results)
+                {
+                    var listItem = new ListViewItem(new[]
+                    {item.Component,item.Status,item.Description,item.Source});
+                    listView_VerificationDetail.Items.Add(listItem);
+                }
+                UpdateVerificationIndicator(targetPictureBox, result.Results);
+                bool hasError = result.Results.Any(x =>x.Status.Equals("ERROR", StringComparison.OrdinalIgnoreCase) ||x.Status.Equals("CRITICAL", StringComparison.OrdinalIgnoreCase) ||x.Status.Equals("FAILED", StringComparison.OrdinalIgnoreCase));
+                bool hasWarning = result.Results.Any(x =>x.Status.Equals("WARNING", StringComparison.OrdinalIgnoreCase));
+                if (hasError)
+                {
+                    PictureBox_Durum.Image = Properties.Resources.error;
+                    Textbox_Durum.Text = "Certificate is Invalid!\r\n" +
+                                         checkName + " validation failed.";
+                }
+                else if (hasWarning)
+                {
+                    PictureBox_Durum.Image = Properties.Resources.warning;
+                    Textbox_Durum.Text = "Certificate is Valid with Warning!\r\n" +
+                                         checkName + " validation completed with warning.";
+                }
+                else
+                {
+                    PictureBox_Durum.Image = Properties.Resources.ok;
+                    Textbox_Durum.Text = "Certificate is Valid.\r\n" +
+                                         checkName + " validation successful.";
+                }
+                if (checkName == "CRL")
+                {
+                    _crlFile = result.CrlFile;
+                    button_CRLFileView.Enabled = _crlFile != null;
+                }
+                else if (checkName == "AIA")
+                {
+                    _aiaIssuerFile = result.AiaIssuerFile;
+                    button_AIACertView.Enabled = _aiaIssuerFile != null;
+                }
+                else if (checkName == "OCSP")
+                {
+                    _ocspResponderFile = result.OcspResponderFile;
+                    button_OCSPCertView.Enabled = _ocspResponderFile != null;
+                }
+                MessageBoxIcon messageIcon = hasError? MessageBoxIcon.Error: hasWarning? MessageBoxIcon.Warning: MessageBoxIcon.Information;
+                MessageBox.Show(checkName + " validation completed.\r\n\r\n" + Textbox_Durum.Text,checkName + " Recheck",MessageBoxButtons.OK,messageIcon);
+            }
+            catch (Exception ex)
+            {
+                if (IsDisposed ||
+                    requestId != _validationRequestId)
+                    return;
+                targetPictureBox.Image = Properties.Resources.error;
+                PictureBox_Durum.Image = Properties.Resources.error;
+                Textbox_Durum.Text = "Certificate is Invalid!\r\n" + checkName + " recheck error.";
+                MessageBox.Show(checkName + " recheck failed.\r\n\r\n" + ex.Message,checkName + " Recheck",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            }
+            finally
+            {
+                if (!IsDisposed &&
+                    requestId == _validationRequestId)
+                {
+                    SetVerificationButtonsEnabled(true);
+                    UpdateDownloadButtons();
+                }
+            }
         }
         private void SetupPemPlaceholder() // PEM/Base64 sertifika metni için TextBox'a yer tutucu metin ekleyen metot. ---------------------------------------------------------
         {
@@ -628,30 +753,219 @@ namespace CertificateChecker
             var match = System.Text.RegularExpressions.Regex.Match(subject, @"CN\s*=\s*([^,]+)");
             return match.Success ? match.Groups[1].Value.Trim() : subject;
         }
-        private void CertificateChain(X509Certificate2 sertifika, System.Windows.Forms.TreeView treeView) //Sertifika Zinciri oluşturan metot. ---------------------------------------------------------
+        private void CertificateChain(X509Chain chain, TreeView treeView) // Sertifika zincirini TreeView kontrolüne ekleyen metot. ---------------------------------------------------------
         {
             treeView.Nodes.Clear();
-            X509Chain zincir = new X509Chain();
-            zincir.ChainPolicy.RevocationMode = X509RevocationMode.Online;
-            zincir.Build(sertifika);
-            Label_TotalChain.Text = zincir.ChainElements.Count.ToString();
-            TreeNode currentNode = null;
-            for (int i = zincir.ChainElements.Count - 1; i >= 0; i--)
+            if (chain == null)
             {
-                var element = zincir.ChainElements[i];
+                Label_TotalChain.Text = "-";
+                return;
+            }
+            Label_TotalChain.Text = chain.ChainElements.Count.ToString();
+            TreeNode currentNode = null;
+            for (int i = chain.ChainElements.Count - 1; i >= 0; i--)
+            {
+                var element = chain.ChainElements[i];
                 string subject = element.Certificate.Subject;
                 string cn = GetCommonName(subject);
-
                 if (currentNode == null)
-                {
                     currentNode = treeView.Nodes.Add(cn);
-                }
                 else
-                {
                     currentNode = currentNode.Nodes.Add(cn);
-                }
             }
             treeView.ExpandAll();
+        }
+        private List<string> GetUrlsFromText(string text) //CRL, AIA ve OCSP adreslerini metin içinden ayıklayan metot. ---------------------------------------------------------
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return new List<string>();
+            return text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Trim())
+                .Where(x =>
+                    !string.IsNullOrWhiteSpace(x) &&
+                    x != "No URI found" &&
+                    x != "Not Found")
+                .Select(x =>
+                {
+                    int http = x.IndexOf("http://", StringComparison.OrdinalIgnoreCase);
+                    int https = x.IndexOf("https://", StringComparison.OrdinalIgnoreCase);
+                    int index;
+                    if (http >= 0 && https >= 0)
+                        index = Math.Min(http, https);
+                    else if (http >= 0)
+                        index = http;
+                    else
+                        index = https;
+                    return index >= 0 ? x.Substring(index).Trim() : null;
+                })
+                .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        private void SetVerificationButtonsEnabled(bool enabled) // Sertifika doğrulama ve indirme butonlarının etkinliğini ayarlayan metot. ---------------------------------------------------------
+        {
+            button_eku_recheck.Enabled = enabled;
+            button_san_recheck.Enabled = enabled;
+            Button_Result_Recheck.Enabled = enabled;
+            button_crl_recheck.Enabled = enabled;
+            button_aia_recheck.Enabled = enabled;
+            button_ocsp_recheck.Enabled = enabled;
+            button_crl_downloader.Enabled = enabled;
+            button_aia_downloader.Enabled = enabled;
+            button_ocsp_downloader.Enabled = enabled;
+            button_CRLFileView.Enabled = enabled && _crlFile != null;
+            button_AIACertView.Enabled = enabled && _aiaIssuerFile != null;
+            button_OCSPCertView.Enabled = enabled && _ocspResponderFile != null;
+        }
+
+        private void RenderSecurityReport(List<SecurityCheckResult> results) // Sertifika güvenlik raporunu ListView kontrolüne ekleyen metot. ---------------------------------------------------------
+        {
+            listView_SecurityAnalysis.BeginUpdate();
+            try
+            {
+                listView_SecurityAnalysis.Items.Clear();
+                if (results == null)
+                    return;
+                foreach (SecurityCheckResult result in results)
+                {
+                    var item = new ListViewItem(result.Component);
+                    item.SubItems.Add(result.Status);
+                    item.SubItems.Add(result.Description);
+                    item.UseItemStyleForSubItems = false;
+                    Color statusColor = result.Status switch
+                    {
+                        "CRITICAL" => Color.Red,
+                        "WARNING" => Color.DarkOrange,
+                        "OK" => Color.Green,
+                        "INFO" => Color.DodgerBlue,
+                        "UNKNOWN" => Color.Gray,
+                        "REVIEW" => Color.DarkViolet,
+                        _ => Color.Black
+                    };
+
+                    item.SubItems[1].ForeColor = statusColor;
+                    listView_SecurityAnalysis.Items.Add(item);
+                }
+            }
+            finally
+            {
+                listView_SecurityAnalysis.EndUpdate();
+            }
+        }
+        private PemVerificationResult BuildPemVerificationResult(string pem) // PEM/Base64 formatındaki sertifikayı doğrulayan ve sonuçları içeren bir nesne oluşturan metot. ---------------------------------------------------------
+        {
+            var result = new PemVerificationResult();
+            try
+            {
+                X509Certificate2 certificate = ParsePemCertificate(pem);
+                result.Certificate = certificate;
+                result.Details = _certificateParsingService.Parse(certificate);
+                result.DisplayChain = new X509Chain();
+                result.DisplayChain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+                result.DisplayChain.Build(certificate);
+                result.ValidationChain = new X509Chain();
+                result.ValidationChain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+                result.ValidationChain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain;
+                result.IsChainValid = result.ValidationChain.Build(certificate);
+                var securityService = new SecurityAnalysisService();
+                result.SecurityResults = securityService.Analyze(certificate);
+                List<string> crlUrls = GetUrlsFromText(result.Details.CrlText);
+                var cdpService = new CdpValidationService();
+                VerificationCheckResult crlResult = cdpService.Validate(certificate, crlUrls);
+                result.CrlResults = new List<VerificationCheckResult> { crlResult };
+                result.CrlFile = cdpService.ValidatedCrlFile;
+                List<string> aiaUrls = GetUrlsFromText(result.Details.AiaText);
+                var aiaService = new AiaValidationService();
+                result.AiaResults = aiaService.Validate(certificate, aiaUrls);
+                result.AiaIssuerFile = aiaService.ValidatedIssuerFile;
+                List<string> ocspUrls = GetUrlsFromText(result.Details.OcspText);
+                var ocspService = new OcspValidationService();
+                result.OcspResults = ocspService.Validate(certificate, ocspUrls);
+                result.OcspResponderFile = ocspService.ValidatedResponderFile;
+                return result;
+            }
+            catch
+            {
+                result.Dispose();
+                throw;
+            }
+        }
+        private void ApplyPemVerificationResult(PemVerificationResult result) // PEM/Base64 formatındaki sertifika doğrulama sonuçlarını kullanıcı arayüzüne uygulayan metot. ---------------------------------------------------------
+        {
+            CurrentCertificate?.Dispose();
+            CurrentCertificate = result.Certificate;
+            result.Certificate = null;
+            CertificateDetails details = result.Details;
+            Textbox_Verilen.Text = details.Subject;
+            Textbox_Veren.Text = details.Issuer;
+            Textbox_Serino.Text = details.SerialNumber;
+            Textbox_Baslangic.Text = details.NotBefore.ToString();
+            Textbox_Bitis.Text = details.NotAfter.ToString();
+            Textbox_Algoritma.Text = details.SignatureAlgorithm;
+            Textbox_Constraints.Text = details.BasicConstraints;
+            Textbox_Usage.Text = details.KeyUsage;
+            TextBox_Publickey.Text = details.PublicKeyInfo;
+            TextBox_ski.Text = details.SubjectKeyIdentifier;
+            TextBox_aki.Text = details.AuthorityKeyIdentifier;
+            TextBox_Thumbprint.Text = details.Thumbprint;
+            TextBox_Policy.Text = details.CertificatePolicy;
+            TextBox_CRL.Text = details.CrlText;
+            TextBox_AIA.Text = details.AiaText;
+            TextBox_OCSP.Text = details.OcspText;
+            TextBox_EKU.Text = details.EkuText;
+            TextBox_SAN.Text = details.SanText;
+            CertificateDatesCheck(CurrentCertificate.NotBefore,CurrentCertificate.NotAfter);
+            CertificateChain(result.DisplayChain, TreeView_Chain);
+            if (result.IsChainValid)
+            {
+                Textbox_Durum.Text = "Certificate is Valid.";
+                PictureBox_Durum.Image = Properties.Resources.ok;
+            }
+            else
+            {
+                Textbox_Durum.Text = "Certificate is Invalid!";
+                PictureBox_Durum.Image = Properties.Resources.error;
+                foreach (X509ChainStatus status in result.ValidationChain.ChainStatus)
+                {
+                    if (status.Status.HasFlag(X509ChainStatusFlags.NotTimeValid))
+                    {
+                        if (CurrentCertificate.NotBefore > DateTime.Now)
+                            Textbox_Durum.Text = "Certificate is Not Yet Valid!";
+                        else if (CurrentCertificate.NotAfter < DateTime.Now)
+                            Textbox_Durum.Text = "Certificate is Expired!";
+                        break;
+                    }
+                    if (status.Status.HasFlag(X509ChainStatusFlags.Revoked))
+                    {
+                        Textbox_Durum.Text = "Certificate is Revoked!";
+                        break;
+                    }
+                    if (status.Status.HasFlag(X509ChainStatusFlags.UntrustedRoot))
+                    {
+                        Textbox_Durum.Text = "Untrusted Root!";
+                        break;
+                    }
+                    Textbox_Durum.Text = "Invalid: " + status.StatusInformation;
+                }
+            }
+            RenderSecurityReport(result.SecurityResults);
+            var verificationResults = new List<VerificationCheckResult>();
+            if (result.CrlResults != null)
+                verificationResults.AddRange(result.CrlResults);
+            if (result.AiaResults != null)
+                verificationResults.AddRange(result.AiaResults);
+            if (result.OcspResults != null)
+                verificationResults.AddRange(result.OcspResults);
+            VerificationReportService.Render(listView_VerificationDetail,verificationResults);
+            _crlFile = result.CrlFile;
+            _aiaIssuerFile = result.AiaIssuerFile;
+            _ocspResponderFile = result.OcspResponderFile;
+            UpdateVerificationIndicator(pictureBox_CDP, result.CrlResults);
+            UpdateVerificationIndicator(pictureBox_AIA, result.AiaResults);
+            UpdateVerificationIndicator(pictureBox_OCSP, result.OcspResults);
+            SetVerificationButtonsEnabled(true);
+            UpdateDownloadButtons();
+            button_CRLFileView.Enabled = _crlFile != null;
+            button_AIACertView.Enabled = _aiaIssuerFile != null;
+            button_OCSPCertView.Enabled = _ocspResponderFile != null;
         }
         private X509Certificate2 ParsePemCertificate(string pem) // PEM/Base64 formatındaki sertifikayı X509Certificate2 nesnesine dönüştüren metot. ---------------------------------------------------------
         {
@@ -661,122 +975,83 @@ namespace CertificateChecker
             content = content.Replace("-----BEGIN CERTIFICATE-----", "").Replace("-----END CERTIFICATE-----", "").Trim();
             string base64 = string.Concat(content.Split(new[] { '\r', '\n', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries));
             byte[] certificateBytes = Convert.FromBase64String(base64);
-            return new X509Certificate2(certificateBytes);
+            return X509CertificateLoader.LoadCertificate(certificateBytes);
         }
-        public void PEMCertificateVerification() // PEM/Base64 formatındaki sertifikayı doğrulayan metot. ---------------------------------------------------------
+        private async Task PEMCertificateVerificationAsync(string pem, int requestId)
         {
-            if (_isProcessingCertificate)
-                return;
-            string pem = TextBox_Converter.Text.Trim();
-            if (string.IsNullOrWhiteSpace(pem) ||
-                TextBox_Converter.ForeColor == Color.Gray)
-            {
-                ClearCertificateResults();
-                return;
-            }
-            X509Certificate2 parsedCertificate = null;
             try
             {
-                parsedCertificate = ParsePemCertificate(pem);
-                _isProcessingCertificate = true;
-                ClearCertificateResults();
-                CurrentCertificate = parsedCertificate;
-                parsedCertificate = null;
-                CertificateDetails details = _certificateParsingService.Parse(CurrentCertificate);
-                Textbox_Verilen.Text = details.Subject;
-                Textbox_Veren.Text = details.Issuer;
-                Textbox_Serino.Text = details.SerialNumber;
-                Textbox_Baslangic.Text = details.NotBefore.ToString();
-                Textbox_Bitis.Text = details.NotAfter.ToString();
-                Textbox_Algoritma.Text = details.SignatureAlgorithm;
-                Textbox_Constraints.Text = details.BasicConstraints;
-                Textbox_Usage.Text = details.KeyUsage;
-                TextBox_Publickey.Text = details.PublicKeyInfo;
-                TextBox_ski.Text = details.SubjectKeyIdentifier;
-                TextBox_aki.Text = details.AuthorityKeyIdentifier;
-                TextBox_Thumbprint.Text = details.Thumbprint;
-                TextBox_Policy.Text = details.CertificatePolicy;
-                TextBox_CRL.Text = details.CrlText;
-                TextBox_AIA.Text = details.AiaText;
-                TextBox_OCSP.Text = details.OcspText;
-                TextBox_EKU.Text = details.EkuText;
-                TextBox_SAN.Text = details.SanText;
-                button_eku_recheck.Enabled = true;
-                button_san_recheck.Enabled = true;
-                Button_Result_Recheck.Enabled = true;
-                CertificateDatesCheck(CurrentCertificate.NotBefore, CurrentCertificate.NotAfter);
-                CertificateChain(CurrentCertificate, TreeView_Chain);
-                UpdateDownloadButtons();
-                using (X509Chain chain = new X509Chain())
+                using (PemVerificationResult result = await Task.Run(() => BuildPemVerificationResult(pem)))
                 {
-                    chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
-                    chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain;
-                    bool isChainValid = chain.Build(CurrentCertificate);
-                    if (isChainValid)
-                    {
-                        Textbox_Durum.Text = "Certificate is Valid.";
-                        PictureBox_Durum.Image = Properties.Resources.ok;
-                    }
-                    else
-                    {
-                        Textbox_Durum.Text = "Certificate is Invalid!";
-                        PictureBox_Durum.Image = Properties.Resources.error;
-                        foreach (X509ChainStatus status in chain.ChainStatus)
-                        {
-                            if (status.Status.HasFlag(
-                                X509ChainStatusFlags.NotTimeValid))
-                            {
-                                if (CurrentCertificate.NotBefore > DateTime.Now)
-                                    Textbox_Durum.Text = "Certificate is Not Yet Valid!";
-                                else if (CurrentCertificate.NotAfter < DateTime.Now)
-                                    Textbox_Durum.Text = "Certificate is Expired!";
-                                break;
-                            }
-                            if (status.Status.HasFlag(X509ChainStatusFlags.Revoked))
-                            {
-                                Textbox_Durum.Text = "Certificate is Revoked!";
-                                break;
-                            }
-                            if (status.Status.HasFlag(X509ChainStatusFlags.UntrustedRoot))
-                            {
-                                Textbox_Durum.Text = "Untrusted Root!";
-                                break;
-                            }
-                            Textbox_Durum.Text = "Invalid: " + status.StatusInformation;
-                        }
-                    }
+                    if (requestId != _validationRequestId || IsDisposed)
+                        return;
+                    ApplyPemVerificationResult(result);
                 }
-                RefreshSecurityReport();
-                RefreshVerificationReport();
             }
             catch (FormatException)
             {
+                if (requestId != _validationRequestId || IsDisposed)
+                    return;
                 ClearCertificateResults();
                 Textbox_Durum.Text = "Invalid PEM/Base64 format.";
                 PictureBox_Durum.Image = Properties.Resources.error;
             }
             catch (CryptographicException)
             {
+                if (requestId != _validationRequestId || IsDisposed)
+                    return;
                 ClearCertificateResults();
                 Textbox_Durum.Text = "Invalid certificate data.";
                 PictureBox_Durum.Image = Properties.Resources.error;
             }
             catch (Exception ex)
             {
+                if (requestId != _validationRequestId || IsDisposed)
+                    return;
                 ClearCertificateResults();
                 Textbox_Durum.Text = "Certificate processing failed.";
                 PictureBox_Durum.Image = Properties.Resources.error;
-                MessageBox.Show("Certificate processing failed:\n" + ex.Message, "PEM/Base64 Verification", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Certificate processing failed:\r\n\r\n" + ex.Message,"PEM/Base64 Verification",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
+        }
+        private async void TextBox_Converter_TextChanged(object sender, EventArgs e) // PEM/Base64 formatındaki sertifika metni değiştiğinde tetiklenen olay. ---------------------------------------------------------
+        {
+            int requestId = Interlocked.Increment(ref _validationRequestId);
+            _pemDebounceCts?.Cancel();
+            _pemDebounceCts?.Dispose();
+            _pemDebounceCts = new CancellationTokenSource();
+            CancellationToken token = _pemDebounceCts.Token;
+            string pem = TextBox_Converter.Text.Trim();
+            ClearCertificateResults();
+            if (string.IsNullOrWhiteSpace(pem) ||
+                TextBox_Converter.ForeColor == Color.Gray)
+            {
+                return;
+            }
+            SetVerificationButtonsEnabled(false);
+            Textbox_Durum.Text = "PEM verification in progress...";
+            PictureBox_Durum.Image = null;
+            try
+            {
+                await Task.Delay(700, token);
+                if (token.IsCancellationRequested ||
+                    requestId != _validationRequestId)
+                {
+                    return;
+                }
+                await PEMCertificateVerificationAsync(pem, requestId);
+            }
+            catch (TaskCanceledException)
+            {
+                // A newer input was entered.
             }
             finally
             {
-                parsedCertificate?.Dispose();
-                _isProcessingCertificate = false;
+                if (requestId == _validationRequestId && !IsDisposed)
+                {
+                    SetVerificationButtonsEnabled(CurrentCertificate != null);
+                }
             }
-        }
-        private void TextBox_Converter_TextChanged(object sender, EventArgs e) // PEM/Base64 formatındaki sertifika metni değiştiğinde tetiklenen olay. ---------------------------------------------------------
-        {
-            PEMCertificateVerification();
         }
         private void button_eku_recheck_Click(object sender, EventArgs e) // EKU (Extended Key Usage) kontrolünü yapan metot. ---------------------------------------------------------
         {
@@ -826,528 +1101,47 @@ namespace CertificateChecker
             }
             MessageBox.Show("The certificate contains a SAN extension. Review the DNS/IP entries shown in the SAN field.", "SAN Recheck", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        private void button_crl_recheck_Click(object sender, EventArgs e) // CRL (Certificate Revocation List) kontrolünü yapan metot. ---------------------------------------------------------
+        private async void button_crl_recheck_Click(object sender, EventArgs e) // CRL (Certificate Revocation List) kontrolünü yapan metot. ---------------------------------------------------------
         {
-            try
+            List<string> crlUrls = GetUrlsFromTextBox(TextBox_CRL);
+            await RunRecheckAsync("CRL", pictureBox_CDP, certificate =>
             {
-                if (CurrentCertificate == null)
+                var service = new CdpValidationService();
+                VerificationCheckResult result = service.Validate(certificate, crlUrls);
+                return new RecheckResult
                 {
-                    pictureBox_CDP.Image = Properties.Resources.warning;
-                    PictureBox_Durum.Image = Properties.Resources.warning;
-                    Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nNo certificate is currently loaded.";
-                    MessageBox.Show("No certificate is currently loaded.", "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                List<string> crlUrls = TextBox_CRL.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => !string.IsNullOrWhiteSpace(x) && x != "No URI found" && x != "Not Found" && (x.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || x.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || x.StartsWith("file://", StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                if (crlUrls.Count == 0)
-                {
-                    pictureBox_CDP.Image = Properties.Resources.warning;
-                    PictureBox_Durum.Image = Properties.Resources.warning;
-                    Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nCRL is not available.";
-                    listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CRL", "Warning", "No CRL address found", "-" }));
-                    MessageBox.Show("No CRL address was found in the certificate.", "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                var crlService = new CdpValidationService();
-                VerificationCheckResult crlResult = crlService.Validate(CurrentCertificate, crlUrls);
-                UpdateVerificationIndicator(pictureBox_CDP, new List<VerificationCheckResult> { crlResult });
-                RefreshVerificationReport();
-            }
-            catch (Exception ex)
-            {
-                pictureBox_CDP.Image = Properties.Resources.error;
-                PictureBox_Durum.Image = Properties.Resources.error;
-                Textbox_Durum.Text = "Certificate is Invalid!\r\nCRL recheck error.";
-                MessageBox.Show("CRL recheck failed.\r\n\r\n" + ex.Message, "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            {
-                try
-                {
-                    if (CurrentCertificate == null)
-                    {
-                        pictureBox_CDP.Image = Properties.Resources.warning;
-                        PictureBox_Durum.Image = Properties.Resources.warning;
-                        Textbox_Durum.Text = "Certificate is Valid with Warning!\r\n" + "No certificate is currently loaded.";
-                        MessageBox.Show("No certificate is currently loaded.", "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
-                    }
-                    List<string> crlUrls = TextBox_CRL.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => !string.IsNullOrWhiteSpace(x) && x != "No URI found" && x != "Not Found" && (x.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || x.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || x.StartsWith("file://", StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                    if (crlUrls.Count == 0)
-                    {
-                        pictureBox_CDP.Image = Properties.Resources.warning;
-                        PictureBox_Durum.Image = Properties.Resources.warning;
-                        Textbox_Durum.Text = "Certificate is Valid with Warning!\r\n" + "CRL is not available.";
-                        listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Warning", "No CRL address found", "-" }));
-                        MessageBox.Show("No CRL address was found in the certificate.", "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
-                    }
-                    var crlParser = new Org.BouncyCastle.X509.X509CrlParser();
-                    var certificateParser = new Org.BouncyCastle.X509.X509CertificateParser();
-                    var certificateBc = certificateParser.ReadCertificate(CurrentCertificate.RawData);
-                    Org.BouncyCastle.X509.X509Certificate issuerBc = null;
-                    try
-                    {
-                        X509Chain chain = new X509Chain();
-                        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-                        chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
-                        chain.Build(CurrentCertificate);
-                        foreach (X509ChainElement element in chain.ChainElements)
-                        {
-                            var candidate = certificateParser.ReadCertificate(element.Certificate.RawData);
-                            if (candidate.SubjectDN.Equivalent(
-                                certificateBc.IssuerDN))
-                            {
-                                issuerBc = candidate;
-                                break;
-                            }
-                        }
-                    }
-                    catch
-                    {
-                        issuerBc = null;
-                    }
-                    if (issuerBc == null)
-                    {
-                        pictureBox_CDP.Image = Properties.Resources.error;
-                        PictureBox_Durum.Image = Properties.Resources.error;
-                        Textbox_Durum.Text = "Certificate is Invalid!\r\n" + "CRL issuer certificate could not be found.";
-                        listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Error", "CRL issuer certificate not found", "-" }));
-                        MessageBox.Show("CRL validation failed.\r\n\r\n" + "The certificate issuer could not be found.", "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
-                    }
-                    var serial = new Org.BouncyCastle.Math.BigInteger(CurrentCertificate.SerialNumber, 16);
-                    bool anyReachable = false;
-                    bool anyValidCrl = false;
-                    bool certificateRevoked = false;
-                    List<string> unreachableUrls = new List<string>();
-                    foreach (string url in crlUrls)
-                    {
-                        try
-                        {
-                            byte[] crlBytes;
-                            if (url.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
-                            {
-                                string localPath = new Uri(url).LocalPath;
-
-                                if (!File.Exists(localPath))
-                                {
-                                    unreachableUrls.Add(url);
-                                    listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Warning", "CRL file not found", url }));
-                                    continue;
-                                }
-                                crlBytes = File.ReadAllBytes(localPath);
-                            }
-                            else
-                            {
-                                crlBytes = DownloadHttpData(url);
-                            }
-                            if (crlBytes == null ||
-                                crlBytes.Length == 0)
-                            {
-                                unreachableUrls.Add(url);
-                                listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Warning", "CRL response is empty", url }));
-                                continue;
-                            }
-                            anyReachable = true;
-                            Org.BouncyCastle.X509.X509Crl crl;
-                            try
-                            {
-                                crl = crlParser.ReadCrl(crlBytes);
-                            }
-                            catch
-                            {
-                                listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Error", "Downloaded data is not a valid CRL", url }));
-                                continue;
-                            }
-                            if (crl == null)
-                            {
-                                listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Error", "CRL could not be parsed", url }));
-                                continue;
-                            }
-                            if (!crl.IssuerDN.Equivalent(issuerBc.SubjectDN))
-                            {
-                                listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Error", "CRL issuer mismatch", url }));
-                                continue;
-                            }
-                            try
-                            {
-                                crl.Verify(issuerBc.GetPublicKey());
-                            }
-                            catch
-                            {
-                                listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Error", "CRL signature invalid", url }));
-                                continue;
-                            }
-                            anyValidCrl = true;
-                            var revoked = crl.GetRevokedCertificate(serial);
-                            if (revoked != null)
-                            {
-                                certificateRevoked = true;
-                                listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Error", "Certificate revoked", url }));
-                                break;
-                            }
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "OK", "CRL verified", url }));
-                            break;
-                        }
-                        catch (Exception)
-                        {
-                            unreachableUrls.Add(url);
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Warning", "CRL could not be reached", url }));
-                        }
-                    }
-                    if (certificateRevoked)
-                    {
-                        pictureBox_CDP.Image = Properties.Resources.error;
-                        PictureBox_Durum.Image = Properties.Resources.error;
-                        Textbox_Durum.Text = "Certificate is Invalid!\r\n" + "Certificate is revoked according to CRL.";
-                        MessageBox.Show("CRL recheck completed.\r\n\r\n" + "The certificate is REVOKED.", "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
-                    }
-                    if (anyValidCrl)
-                    {
-                        pictureBox_CDP.Image = Properties.Resources.ok;
-                        PictureBox_Durum.Image = Properties.Resources.ok;
-                        Textbox_Durum.Text = "Certificate is Valid.\r\n" + "CRL validation successful.";
-                        MessageBox.Show("CRL validation completed successfully.\r\n\r\n" + "The CRL was verified and the certificate is not revoked.", "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                        return;
-                    }
-                    if (!anyReachable)
-                    {
-                        pictureBox_CDP.Image = Properties.Resources.warning;
-                        PictureBox_Durum.Image = Properties.Resources.warning;
-                        Textbox_Durum.Text = "Certificate is Valid with Warning!\r\n" + "CRL could not be reached.";
-                        MessageBox.Show("CRL recheck could not be completed.\r\n\r\n" + "None of the CRL addresses could be reached.", "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
-                    }
-                    pictureBox_CDP.Image = Properties.Resources.error;
-                    PictureBox_Durum.Image = Properties.Resources.error;
-                    Textbox_Durum.Text = "Certificate is Invalid!\r\n" + "CRL validation failed.";
-                    MessageBox.Show("CRL recheck failed.\r\n\r\n" + "A CRL was reached, but it could not be validated.", "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-                catch (Exception ex)
-                {
-                    pictureBox_CDP.Image = Properties.Resources.error;
-                    PictureBox_Durum.Image = Properties.Resources.error;
-                    Textbox_Durum.Text = "Certificate is Invalid!\r\n" + "CRL recheck error.";
-                    listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "CDP", "Error", "CRL recheck exception", "-" }));
-                    MessageBox.Show("CRL recheck failed.\r\n\r\n" + ex.Message, "CRL Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-            }
+                    Results = new List<VerificationCheckResult> { result },
+                    CrlFile = service.ValidatedCrlFile
+                };
+            });
         }
-        private void button_aia_recheck_Click(object sender, EventArgs e) //AIA (Authority Information Access) kontrolünü yapan metot. ---------------------------------------------------------
+        private async void button_aia_recheck_Click(object sender, EventArgs e) // AIA (Authority Information Access) kontrolünü yapan metot. ---------------------------------------------------------
         {
-            try
+            List<string> aiaUrls = GetUrlsFromTextBox(TextBox_AIA);
+            await RunRecheckAsync("AIA", pictureBox_AIA, certificate =>
             {
-                if (CurrentCertificate == null)
+                var service = new AiaValidationService();
+                List<VerificationCheckResult> results =service.Validate(certificate, aiaUrls);
+                return new RecheckResult
                 {
-                    pictureBox_AIA.Image = Properties.Resources.warning;
-                    PictureBox_Durum.Image = Properties.Resources.warning;
-                    Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nNo certificate is currently loaded.";
-                    MessageBox.Show("No certificate is currently loaded.", "AIA Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                List<string> aiaUrls = TextBox_AIA.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => !string.IsNullOrWhiteSpace(x) && x != "No URI found" && x != "Not Found" && (x.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || x.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || x.StartsWith("file://", StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                if (aiaUrls.Count == 0)
-                {
-                    pictureBox_AIA.Image = Properties.Resources.warning;
-                    PictureBox_Durum.Image = Properties.Resources.warning;
-                    Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nAIA is not available.";
-
-                    listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Warning", "No AIA address found", "-" }));
-
-                    MessageBox.Show("No AIA address was found in the certificate.", "AIA Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                var parser = new Org.BouncyCastle.X509.X509CertificateParser();
-                var subjectBc = parser.ReadCertificate(CurrentCertificate.RawData);
-                bool anyReachable = false;
-                bool anyValidIssuer = false;
-                bool anyInvalidIssuer = false;
-                foreach (string url in aiaUrls)
-                {
-                    try
-                    {
-                        byte[] issuerBytes;
-
-                        if (url.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
-                        {
-                            string localPath = new Uri(url).LocalPath;
-
-                            if (!File.Exists(localPath))
-                            {
-                                listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Warning", "Issuer file not found", url }));
-                                continue;
-                            }
-
-                            issuerBytes = File.ReadAllBytes(localPath);
-                        }
-                        else
-                        {
-                            issuerBytes = DownloadHttpData(url);
-                        }
-                        if (issuerBytes == null || issuerBytes.Length == 0)
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Warning", "Issuer response is empty", url }));
-                            continue;
-                        }
-                        anyReachable = true;
-                        Org.BouncyCastle.X509.X509Certificate issuerBc;
-                        try
-                        {
-                            issuerBc = parser.ReadCertificate(issuerBytes);
-                        }
-                        catch
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Error", "Downloaded data is not a valid certificate", url }));
-                            anyInvalidIssuer = true;
-                            continue;
-                        }
-                        if (issuerBc == null)
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Error", "Issuer certificate could not be parsed", url }));
-                            anyInvalidIssuer = true;
-                            continue;
-                        }
-                        if (!subjectBc.IssuerDN.Equivalent(issuerBc.SubjectDN))
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Error", "Issuer subject does not match certificate issuer", url }));
-                            anyInvalidIssuer = true;
-                            continue;
-                        }
-                        try
-                        {
-                            subjectBc.Verify(issuerBc.GetPublicKey());
-                        }
-                        catch
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Error", "Issuer signature invalid", url }));
-                            anyInvalidIssuer = true;
-                            continue;
-                        }
-                        anyValidIssuer = true;
-                        listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "OK", "Issuer verified successfully", url }));
-                        break;
-                    }
-                    catch
-                    {
-                        listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "AIA", "Warning", "Issuer could not be reached", url }));
-                        continue;
-                    }
-                }
-                if (anyValidIssuer)
-                {
-                    pictureBox_AIA.Image = Properties.Resources.ok;
-                    MessageBox.Show("AIA validation completed successfully.\r\n\r\nThe issuer certificate was downloaded and verified.", "AIA Recheck", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
-                }
-                if (anyReachable && anyInvalidIssuer)
-                {
-                    pictureBox_AIA.Image = Properties.Resources.error;
-                    PictureBox_Durum.Image = Properties.Resources.error;
-                    Textbox_Durum.Text = "Certificate is Invalid!\r\nAIA issuer validation failed.";
-                    MessageBox.Show("AIA validation failed.\r\n\r\nThe issuer certificate was reached but could not be verified.", "AIA Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-                pictureBox_AIA.Image = Properties.Resources.warning;
-                PictureBox_Durum.Image = Properties.Resources.warning;
-                Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nAIA issuer could not be reached.";
-                MessageBox.Show("AIA validation could not be completed.\r\n\r\nNone of the AIA addresses could be reached.", "AIA Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            catch (Exception ex)
-            {
-                pictureBox_AIA.Image = Properties.Resources.error;
-                PictureBox_Durum.Image = Properties.Resources.error;
-                Textbox_Durum.Text = "Certificate is Invalid!\r\nAIA recheck error.";
-                MessageBox.Show("AIA recheck failed.\r\n\r\n" + ex.Message, "AIA Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+                    Results = results,
+                    AiaIssuerFile = service.ValidatedIssuerFile
+                };
+            });
         }
-        private void button_ocsp_recheck_Click(object sender, EventArgs e) // OCSP (Online Certificate Status Protocol) kontrolünü yapan metot. ---------------------------------------------------------
+        private async void button_ocsp_recheck_Click(object sender, EventArgs e) // OCSP (Online Certificate Status Protocol) kontrolünü yapan metot. ---------------------------------------------------------
         {
-            try
+            List<string> ocspUrls = GetUrlsFromTextBox(TextBox_OCSP);
+            await RunRecheckAsync("OCSP", pictureBox_OCSP, certificate =>
             {
-                if (CurrentCertificate == null)
+                var service = new OcspValidationService();
+                List<VerificationCheckResult> results =service.Validate(certificate, ocspUrls);
+                return new RecheckResult
                 {
-                    pictureBox_OCSP.Image = Properties.Resources.warning;
-                    PictureBox_Durum.Image = Properties.Resources.warning;
-                    Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nNo certificate is currently loaded.";
-                    MessageBox.Show("No certificate is currently loaded.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                List<string> ocspUrls = TextBox_OCSP.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => !string.IsNullOrWhiteSpace(x) && x != "No URI found" && x != "Not Found" && (x.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || x.StartsWith("https://", StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                if (ocspUrls.Count == 0)
-                {
-                    pictureBox_OCSP.Image = Properties.Resources.warning;
-                    PictureBox_Durum.Image = Properties.Resources.warning;
-                    Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nOCSP is not available.";
-                    listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Warning", "No OCSP address found", "-" }));
-                    MessageBox.Show("No OCSP address was found in the certificate.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                var parser = new Org.BouncyCastle.X509.X509CertificateParser();
-                var subjectBc = parser.ReadCertificate(CurrentCertificate.RawData);
-                Org.BouncyCastle.X509.X509Certificate issuerBc = null;
-                try
-                {
-                    X509Chain chain = new X509Chain();
-                    chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-                    chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
-                    chain.Build(CurrentCertificate);
-                    foreach (X509ChainElement element in chain.ChainElements)
-                    {
-                        var candidate = parser.ReadCertificate(element.Certificate.RawData);
-                        if (candidate.SubjectDN.Equivalent(subjectBc.IssuerDN))
-                        {
-                            issuerBc = candidate;
-                            break;
-                        }
-                    }
-                }
-                catch
-                {
-                    issuerBc = null;
-                }
-                if (issuerBc == null)
-                {
-                    pictureBox_OCSP.Image = Properties.Resources.error;
-                    PictureBox_Durum.Image = Properties.Resources.error;
-                    Textbox_Durum.Text = "Certificate is Invalid!\r\nOCSP issuer certificate could not be found.";
-                    listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Error", "OCSP issuer certificate not found", "-" }));
-                    MessageBox.Show("OCSP validation failed.\r\n\r\nThe certificate issuer could not be found.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-                var certId = new Org.BouncyCastle.Ocsp.CertificateID(Org.BouncyCastle.Ocsp.CertificateID.HashSha1, issuerBc, subjectBc.SerialNumber);
-                bool anyResponderReached = false;
-                bool certificateGood = false;
-                bool certificateRevoked = false;
-                bool definitiveResponse = false;
-                foreach (string url in ocspUrls)
-                {
-                    try
-                    {
-                        var generator = new Org.BouncyCastle.Ocsp.OcspReqGenerator();
-                        generator.AddRequest(certId);
-                        var request = generator.Generate();
-                        byte[] responseBytes;
-                        using (var client = new HttpClient())
-                        {
-                            client.Timeout = TimeSpan.FromSeconds(20);
-                            client.DefaultRequestHeaders.UserAgent.ParseAdd("CertificateChecker/1.0");
-                            client.DefaultRequestHeaders.Accept.ParseAdd("application/ocsp-response");
-                            using (var content = new ByteArrayContent(request.GetEncoded()))
-                            {
-                                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/ocsp-request");
-                                HttpResponseMessage response = client.PostAsync(url, content).GetAwaiter().GetResult();
-                                responseBytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
-                                if (!response.IsSuccessStatusCode)
-                                {
-                                    listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Warning", "Responder returned HTTP " + (int)response.StatusCode, url }));
-                                    continue;
-                                }
-                            }
-                        }
-                        if (responseBytes == null || responseBytes.Length == 0)
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Warning", "Empty OCSP response", url }));
-                            continue;
-                        }
-                        anyResponderReached = true;
-                        Org.BouncyCastle.Ocsp.OcspResp ocspResp;
-                        try
-                        {
-                            ocspResp = new Org.BouncyCastle.Ocsp.OcspResp(responseBytes);
-                        }
-                        catch
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Error", "Invalid OCSP response", url }));
-                            continue;
-                        }
-                        if (ocspResp.Status != Org.BouncyCastle.Ocsp.OcspRespStatus.Successful)
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Warning", "Responder returned status " + ocspResp.Status, url }));
-                            continue;
-                        }
-                        var basicResp = ocspResp.GetResponseObject() as Org.BouncyCastle.Ocsp.BasicOcspResp;
-                        if (basicResp == null)
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Error", "Basic OCSP response not found", url }));
-                            continue;
-                        }
-                        var matchingResponse = basicResp.Responses.FirstOrDefault(x => x.GetCertID().SerialNumber.Equals(subjectBc.SerialNumber));
-                        if (matchingResponse == null)
-                        {
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Error", "No matching certificate status in response", url }));
-                            continue;
-                        }
-                        var certStatus = matchingResponse.GetCertStatus();
-                        if (certStatus == Org.BouncyCastle.Ocsp.CertificateStatus.Good)
-                        {
-                            certificateGood = true;
-                            definitiveResponse = true;
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "OK", "Responder returned GOOD", url }));
-                            break;
-                        }
-                        if (certStatus is Org.BouncyCastle.Ocsp.RevokedStatus)
-                        {
-                            certificateRevoked = true;
-                            definitiveResponse = true;
-                            listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Error", "Responder returned REVOKED", url }));
-                            break;
-                        }
-                        definitiveResponse = true;
-                        listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Warning", "Responder returned UNKNOWN", url }));
-                        break;
-                    }
-                    catch
-                    {
-                        listView_VerificationDetail.Items.Add(new ListViewItem(new[] { "OCSP", "Warning", "OCSP responder could not be reached", url }));
-                        continue;
-                    }
-                }
-                if (certificateGood)
-                {
-                    pictureBox_OCSP.Image = Properties.Resources.ok;
-                    MessageBox.Show("OCSP validation completed successfully.\r\n\r\nThe responder returned GOOD for the certificate.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
-                }
-
-                if (certificateRevoked)
-                {
-                    pictureBox_OCSP.Image = Properties.Resources.error;
-                    PictureBox_Durum.Image = Properties.Resources.error;
-                    Textbox_Durum.Text = "Certificate is Invalid!\r\nOCSP responder reported that the certificate is revoked.";
-                    MessageBox.Show("OCSP validation completed.\r\n\r\nThe certificate is REVOKED.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-
-                if (definitiveResponse)
-                {
-                    pictureBox_OCSP.Image = Properties.Resources.warning;
-                    PictureBox_Durum.Image = Properties.Resources.warning;
-                    Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nOCSP returned no definitive GOOD status.";
-                    MessageBox.Show("OCSP responder was reached, but it did not return a definitive GOOD status.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                if (!anyResponderReached)
-                {
-                    pictureBox_OCSP.Image = Properties.Resources.warning;
-                    PictureBox_Durum.Image = Properties.Resources.warning;
-                    Textbox_Durum.Text = "Certificate is Valid with Warning!\r\nOCSP responders could not be reached.";
-                    MessageBox.Show("OCSP validation could not be completed.\r\n\r\nNone of the OCSP responders could be reached.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                pictureBox_OCSP.Image = Properties.Resources.error;
-                PictureBox_Durum.Image = Properties.Resources.error;
-                Textbox_Durum.Text = "Certificate is Invalid!\r\nOCSP validation failed.";
-                MessageBox.Show("OCSP validation failed.", "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            catch (Exception ex)
-            {
-                pictureBox_OCSP.Image = Properties.Resources.error;
-                PictureBox_Durum.Image = Properties.Resources.error;
-                Textbox_Durum.Text = "Certificate is Invalid!\r\nOCSP recheck error.";
-                MessageBox.Show("OCSP recheck failed.\r\n\r\n" + ex.Message, "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+                    Results = results,
+                    OcspResponderFile = service.ValidatedResponderFile
+                };
+            });
         }
         private void button_crl_downloader_Click(object sender, EventArgs e) // CRL (Certificate Revocation List) yanıtlarını indiren metot. ---------------------------------------------------------
         {
@@ -1367,14 +1161,30 @@ namespace CertificateChecker
             }
             DownloadOcspResponses(CurrentCertificate);
         }
-        private void Button_Result_Recheck_Click(object sender, EventArgs e) // "Recheck" butonuna tıklandığında çağrılan metot. ---------------------------------------------------------
+        private async void Button_Result_Recheck_Click(object sender, EventArgs e) // "Recheck" butonuna tıklandığında çağrılan metot. ---------------------------------------------------------
         {
             if (CurrentCertificate == null)
             {
-                MessageBox.Show("No certificate is currently loaded.", "Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("No certificate is currently loaded.","Recheck",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                 return;
             }
-            PEMCertificateVerification();
+            string pem = TextBox_Converter.Text.Trim();
+            int requestId = Interlocked.Increment(ref _validationRequestId);
+            _pemDebounceCts?.Cancel();
+            _pemDebounceCts?.Dispose();
+            _pemDebounceCts = new CancellationTokenSource();
+            SetVerificationButtonsEnabled(false);
+            Textbox_Durum.Text = "PEM verification in progress...";
+            PictureBox_Durum.Image = null;
+            try
+            {
+                await PEMCertificateVerificationAsync(pem, requestId);
+            }
+            finally
+            {
+                if (requestId == _validationRequestId && !IsDisposed)
+                    SetVerificationButtonsEnabled(CurrentCertificate != null);
+            }
         }
         private void listView_VerificationDetail_KeyDown(object sender, KeyEventArgs e) // "Ctrl + C" tuş kombinasyonuna basıldığında çağrılan metot. ---------------------------------------------------------
         {

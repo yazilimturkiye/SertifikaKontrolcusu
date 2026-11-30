@@ -291,7 +291,7 @@ namespace CertificateChecker
         }
         private CAValidationResult RunCAValidation(byte[] certificateBytes, CertificateDetails details, bool isRootCA) // Seçili CA sertifikasını doğrulayan metot. ---------------------------------------------------------
         {
-            using (X509Certificate2 certificate = new X509Certificate2(certificateBytes))
+            using (X509Certificate2 certificate = X509CertificateLoader.LoadCertificate(certificateBytes))
             {
                 var cdpService = new CdpValidationService();
                 var aiaService = new AiaValidationService();
@@ -523,7 +523,7 @@ namespace CertificateChecker
                 byte[] certificateBytes = Convert.FromBase64String(certificateData);
                 CertificateDetails details;
                 bool isRootCA;
-                using (X509Certificate2 certificate = new X509Certificate2(certificateBytes))
+                using (X509Certificate2 certificate = X509CertificateLoader.LoadCertificate(certificateBytes))
                 {
                     LoadSecurityAnalysis(certificate);
                     details = _certificateParsingService.Parse(certificate);
@@ -778,7 +778,7 @@ namespace CertificateChecker
                 }
                 if (string.IsNullOrWhiteSpace(certificateData))
                     throw new InvalidOperationException("Certificate data could not be found.");
-                using (X509Certificate2 cert = new X509Certificate2(Convert.FromBase64String(certificateData)))
+                using (X509Certificate2 cert = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(certificateData)))
                 {
                     string policyUrl = GetCertificatePolicyUrl(cert);
                     if (!string.IsNullOrWhiteSpace(policyUrl) &&

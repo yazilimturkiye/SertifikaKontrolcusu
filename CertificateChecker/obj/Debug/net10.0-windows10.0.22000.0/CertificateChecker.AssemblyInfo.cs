@@ -16,7 +16,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyDescriptionAttribute("Sertifika Kontrolcüsü ücretsiz olarak dijital sertifikaları kontrol eden bir yazı" +
     "lımdır.")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0+c3dc6bcd6fbfbda13579eef8859c25592b640998")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0+e557da3afce70a902559d063bd2e8c4458642218")]
 [assembly: System.Reflection.AssemblyProductAttribute("CertificateChecker")]
 [assembly: System.Reflection.AssemblyTitleAttribute("CertificateChecker")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

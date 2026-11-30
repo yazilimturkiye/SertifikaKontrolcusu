@@ -179,7 +179,7 @@ namespace CertificateChecker.Services
                 foreach (Match match in pem)
                 {
                     string base64 = Regex.Replace(match.Groups[1].Value, @"\s+", "");
-                    output.Add(new X509Certificate2(Convert.FromBase64String(base64)));
+                    output.Add(X509CertificateLoader.LoadCertificate(Convert.FromBase64String(base64)));
                 }
                 return output;
             }
@@ -188,10 +188,10 @@ namespace CertificateChecker.Services
                 var parser = new X509CertificateParser();
                 var bcCertificates = parser.ReadCertificates(data);
                 foreach (Org.BouncyCastle.X509.X509Certificate cert in bcCertificates)
-                    output.Add(new X509Certificate2(cert.GetEncoded()));
+                    output.Add(X509CertificateLoader.LoadCertificate(cert.GetEncoded()));
                 return output;
             }
-            output.Add(new X509Certificate2(data));
+            output.Add(X509CertificateLoader.LoadCertificate(data));
             return output;
         }
         private static bool IsCACertificate(X509Certificate2 cert) // Sertifikanın CA sertifikası olup olmadığını kontrol etme metodu ------------------------------------------------------
@@ -247,7 +247,7 @@ namespace CertificateChecker.Services
                     {
                         try
                         {
-                            var candidate = new X509Certificate2(Convert.FromBase64String(r.GetString(1)));
+                            var candidate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(r.GetString(1)));
                             if (IsValidIssuer(child, candidate)) { id = r.GetInt64(0); return candidate; }
                             candidate.Dispose();
                         }
