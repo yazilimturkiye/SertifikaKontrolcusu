@@ -15,6 +15,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 
 namespace CertificateChecker
 {
@@ -35,18 +36,248 @@ namespace CertificateChecker
         private CertificateFileInfo _crlFile;
         private readonly CertificateParsingService _certificateParsingService = new CertificateParsingService(); // Sertifika ayrıştırma servisi
         private X509Certificate2 CurrentCertificate; // Mevcut sertifika
-        private (X509Certificate2 cert, SslProtocols tlsVersion) // Sertifikayı ve TLS sürümünü alır
-        GetRemoteCertificateWithTls(string host, int port) // Sertifikayı ve TLS sürümünü alır
+        private int _scanRequestId;
+        private sealed class SslScanResult
+        {
+            public X509Certificate2 Certificate { get; set; }
+            public SslProtocols TlsVersion { get; set; }
+            public string IpAddresses { get; set; }
+            public CertificateDetails Details { get; set; }
+            public bool IsChainValid { get; set; }
+            public List<string> ChainSubjects { get; set; }
+            public List<ChainStatusInfo> ChainStatuses { get; set; }
+            public List<SecurityCheckResult> SecurityResults { get; set; }
+            public List<VerificationCheckResult> VerificationResults { get; set; }
+            public CertificateFileInfo CrlFile { get; set; }
+            public CertificateFileInfo AiaIssuerFile { get; set; }
+            public CertificateFileInfo OcspResponderFile { get; set; }
+            public List<VerificationCheckResult> CrlResults { get; set; }
+            public List<VerificationCheckResult> AiaResults { get; set; }
+            public List<VerificationCheckResult> OcspResults { get; set; }
+        }
+        private sealed class ChainStatusInfo
+        {
+            public X509ChainStatusFlags Status { get; set; }
+            public string StatusInformation { get; set; }
+        }
+        private (X509Certificate2 cert, SslProtocols tlsVersion) GetRemoteCertificateWithTls(string host, int port)
         {
             using (TcpClient client = new TcpClient())
             {
                 client.Connect(host, port);
-                using (SslStream sslStream = new SslStream(client.GetStream(), false, (sender, cert, chain, errors) => true))
+
+                using (SslStream sslStream = new SslStream(
+                    client.GetStream(),
+                    false,
+                    (sender, cert, chain, errors) => true))
                 {
                     sslStream.AuthenticateAsClient(host);
+
                     X509Certificate remoteCertificate = sslStream.RemoteCertificate;
                     SslProtocols protocol = sslStream.SslProtocol;
-                    return (new X509Certificate2(remoteCertificate), protocol);
+
+                    if (remoteCertificate == null)
+                        return (null, protocol);
+
+                    byte[] certificateData = remoteCertificate.Export(X509ContentType.Cert);
+
+                    return (
+                        X509CertificateLoader.LoadCertificate(certificateData),
+                        protocol
+                    );
+                }
+            }
+        }
+        private SslScanResult BuildSslScanResult(string address)
+        {
+            Uri uri = new Uri(address);
+            IPAddress[] ipAddresses = Dns.GetHostAddresses(uri.Host);
+            var remoteResult = GetRemoteCertificateWithTls(uri.Host, uri.Port);
+            if (remoteResult.cert == null)
+                throw new InvalidOperationException("Remote certificate could not be retrieved.");
+            X509Certificate2 certificate = remoteResult.cert;
+            try
+            {
+                CertificateDetails details = _certificateParsingService.Parse(certificate);
+                var result = new SslScanResult
+                {
+                    Certificate = certificate,
+                    TlsVersion = remoteResult.tlsVersion,
+                    IpAddresses = string.Join(Environment.NewLine,Array.ConvertAll(ipAddresses, ip => ip.ToString())),
+                    Details = details,
+                    ChainSubjects = new List<string>(),
+                    ChainStatuses = new List<ChainStatusInfo>(),
+                    SecurityResults = new List<SecurityCheckResult>(),
+                    VerificationResults = new List<VerificationCheckResult>(),
+                    CrlResults = new List<VerificationCheckResult>(),
+                    AiaResults = new List<VerificationCheckResult>(),
+                    OcspResults = new List<VerificationCheckResult>()
+                };
+                using (X509Chain treeChain = new X509Chain())
+                {
+                    treeChain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+                    treeChain.Build(certificate);
+                    for (int i = treeChain.ChainElements.Count - 1; i >= 0; i--)
+                    {
+                        result.ChainSubjects.Add(GetCommonName(treeChain.ChainElements[i].Certificate.Subject));
+                    }
+                }
+                using (X509Chain trustChain = new X509Chain())
+                {
+                    trustChain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+                    trustChain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain;
+                    result.IsChainValid = trustChain.Build(certificate);
+                    foreach (X509ChainStatus status in trustChain.ChainStatus)
+                    {
+                        result.ChainStatuses.Add(new ChainStatusInfo
+                        {
+                            Status = status.Status,
+                            StatusInformation = status.StatusInformation
+                        });
+                    }
+                }
+                var securityService = new SecurityAnalysisService();
+                result.SecurityResults = securityService.Analyze(certificate);
+                List<string> crlUrls = details.CrlText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+                List<string> aiaUrls = details.AiaText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+                List<string> ocspUrls = details.OcspText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+                var cdpService = new CdpValidationService();
+                VerificationCheckResult cdpResult = cdpService.Validate(certificate, crlUrls);
+                result.CrlResults.Add(cdpResult);
+                result.VerificationResults.Add(cdpResult);
+                result.CrlFile = cdpService.ValidatedCrlFile;
+                var aiaService = new AiaValidationService();
+                result.AiaResults = aiaService.Validate(certificate, aiaUrls);
+                result.VerificationResults.AddRange(result.AiaResults);
+                result.AiaIssuerFile = aiaService.ValidatedIssuerFile;
+                var ocspService = new OcspValidationService();
+                result.OcspResults = ocspService.Validate(certificate, ocspUrls);
+                result.VerificationResults.AddRange(result.OcspResults);
+                result.OcspResponderFile = ocspService.ValidatedResponderFile;
+                return result;
+            }
+            catch
+            {
+                certificate.Dispose();
+                throw;
+            }
+        }
+        private void ApplySslScanResult(SslScanResult result)
+        {
+            UpdateVerificationIndicator(pictureBox_CDP, result.CrlResults);
+            UpdateVerificationIndicator(pictureBox_AIA, result.AiaResults);
+            UpdateVerificationIndicator(pictureBox_OCSP, result.OcspResults);
+            CurrentCertificate = result.Certificate;
+            TextBox_IPAddress.Text = result.IpAddresses;
+            TextBox_TLS.Text = result.TlsVersion.ToString();
+            CertificateDetails details = result.Details;
+            Textbox_Verilen.Text = details.Subject;
+            Textbox_Veren.Text = details.Issuer;
+            Textbox_Serino.Text = details.SerialNumber;
+            TextBox_aki.Text = details.AuthorityKeyIdentifier;
+            TextBox_ski.Text = details.SubjectKeyIdentifier;
+            Textbox_Usage.Text = details.KeyUsage;
+            Textbox_Constraints.Text = details.BasicConstraints;
+            Textbox_Baslangic.Text = details.NotBefore.ToString();
+            Textbox_Bitis.Text = details.NotAfter.ToString();
+            Textbox_Algoritma.Text = details.SignatureAlgorithm;
+            TextBox_Publickey.Text = details.PublicKeyInfo;
+            TextBox_Thumbprint.Text = details.Thumbprint;
+            TextBox_Policy.Text = details.CertificatePolicy;
+            TextBox_CRL.Text = details.CrlText;
+            TextBox_AIA.Text = details.AiaText;
+            TextBox_OCSP.Text = details.OcspText;
+            TextBox_EKU.Text = details.EkuText;
+            TextBox_SAN.Text = details.SanText;
+            TreeView_Chain.Nodes.Clear();
+            Label_TotalChain.Text = result.ChainSubjects.Count.ToString();
+            TreeNode currentNode = null;
+            foreach (string subject in result.ChainSubjects)
+            {
+                if (currentNode == null)
+                    currentNode = TreeView_Chain.Nodes.Add(subject);
+                else
+                    currentNode = currentNode.Nodes.Add(subject);
+            }
+            TreeView_Chain.ExpandAll();
+
+            CertificateDatesCheck(CurrentCertificate.NotBefore,CurrentCertificate.NotAfter);
+            UpdateDownloadButtons();
+            button_eku_recheck.Enabled = true;
+            button_san_recheck.Enabled = true;
+            Button_Result_Recheck.Enabled = true;
+            Button_GoToAddress.Enabled = true;
+            listView_SecurityAnalysis.BeginUpdate();
+            try
+            {
+                listView_SecurityAnalysis.Items.Clear();
+                foreach (SecurityCheckResult securityResult in result.SecurityResults)
+                {
+                    var item = new ListViewItem(securityResult.Component);
+                    item.SubItems.Add(securityResult.Status);
+                    item.SubItems.Add(securityResult.Description);
+                    item.UseItemStyleForSubItems = false;
+                    Color statusColor = securityResult.Status switch
+                    {
+                        "CRITICAL" => Color.Red,
+                        "WARNING" => Color.DarkOrange,
+                        "OK" => Color.Green,
+                        "INFO" => Color.DodgerBlue,
+                        "UNKNOWN" => Color.Gray,
+                        "REVIEW" => Color.DarkViolet,
+                        _ => Color.Black
+                    };
+                    item.SubItems[1].ForeColor = statusColor;
+                    listView_SecurityAnalysis.Items.Add(item);
+                }
+            }
+            finally
+            {
+                listView_SecurityAnalysis.EndUpdate();
+            }
+            _crlFile = result.CrlFile;
+            _aiaIssuerFile = result.AiaIssuerFile;
+            _ocspResponderFile = result.OcspResponderFile;
+            button_CRLFileView.Enabled = _crlFile != null;
+            button_AIACertView.Enabled = _aiaIssuerFile != null;
+            button_OCSPCertView.Enabled = _ocspResponderFile != null;
+            VerificationReportService.Render(listView_VerificationDetail,result.VerificationResults);
+            UpdateVerificationIndicator(pictureBox_CDP, result.CrlResults);
+            UpdateVerificationIndicator(pictureBox_AIA, result.AiaResults);
+            UpdateVerificationIndicator(pictureBox_OCSP, result.OcspResults);
+            if (result.IsChainValid)
+            {
+                Textbox_Durum.Text = "Certificate is Valid and Trusted.";
+                PictureBox_Durum.Image = Properties.Resources.ok;
+                return;
+            }
+            Textbox_Durum.Text = "Certificate is Invalid!";
+            PictureBox_Durum.Image = Properties.Resources.error;
+            foreach (ChainStatusInfo status in result.ChainStatuses)
+            {
+                if (status.Status == X509ChainStatusFlags.NotTimeValid)
+                {
+                    DateTime now = DateTime.Now;
+
+                    if (CurrentCertificate.NotBefore > now)
+                        Textbox_Durum.Text = "Certificate is Not Yet Valid!";
+                    else if (CurrentCertificate.NotAfter < now)
+                        Textbox_Durum.Text = "Certificate is Expired!";
+                    break;
+                }
+                else if (status.Status == X509ChainStatusFlags.Revoked)
+                {
+                    Textbox_Durum.Text = "Certificate is Revoked!";
+                    break;
+                }
+                else if (status.Status == X509ChainStatusFlags.UntrustedRoot)
+                {
+                    Textbox_Durum.Text = "Untrusted Root!";
+                    break;
+                }
+                else
+                {
+                    Textbox_Durum.Text = "Invalid: " + status.StatusInformation;
                 }
             }
         }
@@ -537,7 +768,7 @@ namespace CertificateChecker
                 listView_SecurityAnalysis.EndUpdate();
             }
         }
-        private void RefreshVerificationReport()
+        private void RefreshVerificationReport() // Sertifika doğrulama raporunu yenileyen metot. ---------------------------------------------------------
         {
             if (CurrentCertificate == null)
             {
@@ -616,121 +847,62 @@ namespace CertificateChecker
             }
             pictureBox.Image = Properties.Resources.warning;
         }
-        private void ScanWebAddress() // Web adresini tarayan metot. ---------------------------------------------------------
+        private async Task ScanWebAddressAsync()
         {
             string address = TextBox_WebAdress.Text.Trim();
             if (string.IsNullOrWhiteSpace(address))
             {
-                MessageBox.Show("Please enter a web address.", "Missing Input", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Please enter a web address.","Missing Input",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                 return;
             }
             if (!address.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show("Please enter start with https://", "Wrong URL", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Please enter start with https://","Wrong URL",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                 return;
             }
+
+            if (!Uri.TryCreate(address, UriKind.Absolute, out Uri uri))
+            {
+                MessageBox.Show("Please enter a valid web address.","Wrong URL",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                return;
+            }
+            int requestId = ++_scanRequestId;
+            Button_ScanWebAddress.Enabled = false;
+            Button_Result_Recheck.Enabled = false;
+            UseWaitCursor = true;
+            Textbox_Durum.Text = "SSL/TLS verification in progress...";
             try
             {
-                Uri uri = new Uri(address);
-                IPAddress[] ipAddresses = Dns.GetHostAddresses(uri.Host);
-                TextBox_IPAddress.Text = string.Join(Environment.NewLine, Array.ConvertAll(ipAddresses, ip => ip.ToString())
-                );
-                var result = GetRemoteCertificateWithTls(uri.Host, uri.Port
-                );
-                CurrentCertificate = result.cert;
-                if (CurrentCertificate == null)
+                SslScanResult result = await Task.Run(() => BuildSslScanResult(address));
+                if (IsDisposed || requestId != _scanRequestId)
                 {
-                    MessageBox.Show("Remote certificate could not be retrieved.", "Certificate Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    result.Certificate?.Dispose();
                     return;
                 }
-                TextBox_TLS.Text = result.tlsVersion.ToString();
                 listView_VerificationDetail.Items.Clear();
-                CertificateDetails details = _certificateParsingService.Parse(CurrentCertificate);
-                Textbox_Verilen.Text = details.Subject;
-                Textbox_Veren.Text = details.Issuer;
-                Textbox_Serino.Text = details.SerialNumber;
-                TextBox_aki.Text = details.AuthorityKeyIdentifier;
-                TextBox_ski.Text = details.SubjectKeyIdentifier;
-                Textbox_Usage.Text = details.KeyUsage;
-                Textbox_Constraints.Text = details.BasicConstraints;
-                Textbox_Baslangic.Text = details.NotBefore.ToString();
-                Textbox_Bitis.Text = details.NotAfter.ToString();
-                Textbox_Algoritma.Text = details.SignatureAlgorithm;
-                TextBox_Publickey.Text = details.PublicKeyInfo;
-                TextBox_Thumbprint.Text = details.Thumbprint;
-                TextBox_Policy.Text = details.CertificatePolicy;
-                TextBox_CRL.Text = details.CrlText;
-                TextBox_AIA.Text = details.AiaText;
-                TextBox_OCSP.Text = details.OcspText;
-                TextBox_EKU.Text = details.EkuText;
-                TextBox_SAN.Text = details.SanText;
-                button_eku_recheck.Enabled = true;
-                button_san_recheck.Enabled = true;
-                Button_Result_Recheck.Enabled = true;
-                X509Chain chain = new X509Chain();
-                chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
-                chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain;
-                CertificateChain(CurrentCertificate, TreeView_Chain);
-                CertificateDatesCheck(CurrentCertificate.NotBefore, CurrentCertificate.NotAfter);
-                UpdateDownloadButtons();
-                bool isChainValid = chain.Build(CurrentCertificate);
-                RefreshSecurityReport();
-                RefreshVerificationReport();
-                if (isChainValid)
-                {
-                    Textbox_Durum.Text = "Certificate is Valid and Trusted.";
-                    PictureBox_Durum.Image = Properties.Resources.ok;
-                }
-                else
-                {
-                    Textbox_Durum.Text = "Certificate is Invalid!";
-                    PictureBox_Durum.Image = Properties.Resources.error;
-
-                    foreach (X509ChainStatus status in chain.ChainStatus)
-                    {
-                        if (status.Status == X509ChainStatusFlags.NotTimeValid)
-                        {
-                            DateTime now = DateTime.Now;
-
-                            if (CurrentCertificate.NotBefore > now)
-                            {
-                                Textbox_Durum.Text = "Certificate is Not Yet Valid!";
-                            }
-                            else if (CurrentCertificate.NotAfter < now)
-                            {
-                                Textbox_Durum.Text = "Certificate is Expired!";
-                            }
-
-                            break;
-                        }
-                        else if (status.Status == X509ChainStatusFlags.Revoked)
-                        {
-                            Textbox_Durum.Text = "Certificate is Revoked!";
-                            break;
-                        }
-                        else if (status.Status == X509ChainStatusFlags.UntrustedRoot)
-                        {
-                            Textbox_Durum.Text = "Untrusted Root!";
-                            break;
-                        }
-                        else
-                        {
-                            Textbox_Durum.Text = "Invalid: " + status.StatusInformation;
-                        }
-                    }
-                }
-                Button_GoToAddress.Enabled = true;
+                ApplySslScanResult(result);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Connection error: " + ex.Message, "SSL Verification", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (IsDisposed || requestId != _scanRequestId)
+                    return;
+                MessageBox.Show("Connection error: " + ex.Message,"SSL Verification",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            }
+            finally
+            {
+                if (!IsDisposed && requestId == _scanRequestId)
+                {
+                    Button_ScanWebAddress.Enabled = true;
+                    Button_Result_Recheck.Enabled = CurrentCertificate != null;
+                    UseWaitCursor = false;
+                }
             }
         }
-        private void Button_ScanWebAddress_Click(object sender, EventArgs e) // Web adresi tarama butonuna tıklandığında çalışacak metot. ---------------------------------------------------------
+        private async void Button_ScanWebAddress_Click(object sender, EventArgs e) // Web adresini taramak için kullanılan metot. ---------------------------------------------------------
         {
-            ScanWebAddress();
+            await ScanWebAddressAsync();
         }
-        private void Button_GoToAddress_Click(object sender, EventArgs e) //Web adresine gitmek için kullanılan metot. ---------------------------------------------------------
+        private void Button_GoToAddress_Click(object sender, EventArgs e) // Web adresine gitmek için kullanılan metot. ---------------------------------------------------------
         {
             try
             {
@@ -745,7 +917,7 @@ namespace CertificateChecker
             }
 
         }
-        private void button_eku_recheck_Click(object sender, EventArgs e) //Sertifikanın Extended Key Usage (EKU) uzantısını kontrol eden metot. ---------------------------------------------------------
+        private void button_eku_recheck_Click(object sender, EventArgs e) // Sertifikanın Extended Key Usage (EKU) uzantısını kontrol eden metot. ---------------------------------------------------------
         {
             if (CurrentCertificate == null)
             {
@@ -1296,14 +1468,14 @@ namespace CertificateChecker
                 MessageBox.Show("OCSP recheck failed.\r\n\r\n" + ex.Message, "OCSP Recheck", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
-        private void Button_Result_Recheck_Click(object sender, EventArgs e) // Sertifikanın geçerliliğini yeniden kontrol eden metot. ---------------------------------------------------------
+        private async void Button_Result_Recheck_Click(object sender, EventArgs e) // Sertifikanın doğrulama raporunu yeniden kontrol eden metot. ---------------------------------------------------------
         {
             if (CurrentCertificate == null)
             {
-                MessageBox.Show("No certificate is currently loaded. Please scan a web address first.", "Recheck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("No certificate is currently loaded. Please scan a web address first.","Recheck",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                 return;
             }
-            ScanWebAddress();
+            await ScanWebAddressAsync();
         }
         private void button_crl_downloader_Click(object sender, EventArgs e) // Sertifikanın Certificate Revocation List (CRL) uzantısını indiren metot. ---------------------------------------------------------
         {

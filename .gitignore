@@ -1,0 +1,9 @@
+[Bb]in/
+[Oo]bj/
+publish/
+*.pdb
+.vs/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal

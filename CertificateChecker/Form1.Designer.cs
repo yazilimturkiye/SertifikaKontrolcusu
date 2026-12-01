@@ -45,8 +45,6 @@ namespace CertificateChecker
             SSLTLS_toolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             PEM_toolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             CAChecker_toolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            toolStripMenuItem_Tools = new System.Windows.Forms.ToolStripMenuItem();
-            toolStripMenuItem_CSR = new System.Windows.Forms.ToolStripMenuItem();
             toolStripMenuItem_Help = new System.Windows.Forms.ToolStripMenuItem();
             officalWebSite_ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             github_ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -111,7 +109,7 @@ namespace CertificateChecker
             // menuStrip1
             // 
             menuStrip1.Font = new System.Drawing.Font("Century Gothic", 11.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 0);
-            menuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { toolStripMenuItem_App, toolStripMenuItem_Verification, toolStripMenuItem_Tools, toolStripMenuItem_Help });
+            menuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { toolStripMenuItem_App, toolStripMenuItem_Verification, toolStripMenuItem_Help });
             menuStrip1.Location = new System.Drawing.Point(0, 0);
             menuStrip1.Name = "menuStrip1";
             menuStrip1.Size = new System.Drawing.Size(1220, 28);
@@ -166,19 +164,6 @@ namespace CertificateChecker
             CAChecker_toolStripMenuItem.Size = new System.Drawing.Size(313, 24);
             CAChecker_toolStripMenuItem.Text = "Certificate Authority Verification";
             CAChecker_toolStripMenuItem.Click += CAChecker_toolStripMenuItem_Click;
-            // 
-            // toolStripMenuItem_Tools
-            // 
-            toolStripMenuItem_Tools.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { toolStripMenuItem_CSR });
-            toolStripMenuItem_Tools.Name = "toolStripMenuItem_Tools";
-            toolStripMenuItem_Tools.Size = new System.Drawing.Size(55, 24);
-            toolStripMenuItem_Tools.Text = "Tools";
-            // 
-            // toolStripMenuItem_CSR
-            // 
-            toolStripMenuItem_CSR.Name = "toolStripMenuItem_CSR";
-            toolStripMenuItem_CSR.Size = new System.Drawing.Size(236, 24);
-            toolStripMenuItem_CSR.Text = "Create CSR Request";
             // 
             // toolStripMenuItem_Help
             // 
@@ -255,7 +240,6 @@ namespace CertificateChecker
         private System.Windows.Forms.MenuStrip menuStrip1;
         private System.Windows.Forms.ToolStripMenuItem toolStripMenuItem_App;
         private System.Windows.Forms.ToolStripMenuItem toolStripMenuItem_Verification;
-        private System.Windows.Forms.ToolStripMenuItem toolStripMenuItem_Tools;
         private System.Windows.Forms.ToolStripMenuItem toolStripMenuItem_Help;
         private System.Windows.Forms.ToolStripMenuItem officalWebSite_ToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem github_ToolStripMenuItem;
@@ -264,7 +248,6 @@ namespace CertificateChecker
         private System.Windows.Forms.ToolStripSeparator toolStripSeparator1;
         private System.Windows.Forms.ToolStripMenuItem ExitApp_toolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem CAChecker_toolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem toolStripMenuItem_CSR;
         private System.Windows.Forms.Panel panel_main;
         private System.Windows.Forms.ToolStripMenuItem FILE_toolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem SSLTLS_toolStripMenuItem;

@@ -12,7 +12,7 @@
     <ApplicationIcon>Images\certificate.ico</ApplicationIcon>
     <SignAssembly>False</SignAssembly>
     <DelaySign>False</DelaySign>
-	<ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+	<ApplicationHighDpiMode>DpiUnaware</ApplicationHighDpiMode>
   </PropertyGroup>
 
   <ItemGroup>

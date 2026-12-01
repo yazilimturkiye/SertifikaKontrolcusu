@@ -3,7 +3,7 @@
 ; Non-commercial use only
 
 #define MyAppName "CertificateChecker"
-#define MyAppVersion "6.0"
+#define MyAppVersion "8.0.0"
 #define MyAppPublisher "YazilimTurkiye"
 #define MyAppURL "https://www.yazilimturkiye.com/"
 #define MyAppExeName "CertificateChecker.exe"
@@ -35,7 +35,7 @@ AllowNoIcons=yes
 ; Uncomment the following line to run in non administrative install mode (install for current user only).
 ;PrivilegesRequired=lowest
 OutputDir=C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\Install for Windows
-OutputBaseFilename=CertificateChecker_Setup_v6.0
+OutputBaseFilename=CertificateChecker_Setup_v8.0.0_SNAPSHOT
 SetupIconFile=C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\Images\certificate.ico
 SolidCompression=yes
 WizardStyle=modern dynamic
@@ -48,15 +48,7 @@ Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\BouncyCastle.Crypto.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\CertificateChecker.deps.json"; DestDir: "{app}"; Flags: ignoreversion
-Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\CertificateChecker.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\CertificateChecker.dll.config"; DestDir: "{app}"; Flags: ignoreversion
-Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\CertificateChecker.pdb"; DestDir: "{app}"; Flags: ignoreversion
-Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\CertificateChecker.runtimeconfig.json"; DestDir: "{app}"; Flags: ignoreversion
-Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\Microsoft.Windows.SDK.NET.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\WinRT.Runtime.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "C:\Users\HOME-PC\Documents\GitHub\SertifikaKontrolcusu\CertificateChecker\bin\Release\net10.0-windows10.0.22000.0\publish\win-x64\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [Icons]
