@@ -8,13 +8,8 @@ Sistem yöneticileri, BT uzmanları, DevOps mühendisleri ve siber güvenlik
 profesyonellerinin sertifika kaynaklı sorunları incelemesine yardımcı
 olmak amacıyla geliştirilmiştir.
 
-```{=html}
-<p align="center">
-```
-`<img width="400" src="https://www.yazilimturkiye.com/wp-content/uploads/2021/08/SertifikaKontrolcusu.jpg" alt="CertificateChecker">`{=html}
-```{=html}
-</p>
-```
+![CertificateChecker](https://www.yazilimturkiye.com/wp-content/uploads/2021/08/SertifikaKontrolcusu.jpg)
+
 ## Özellikler
 
 ### 1. Dosya Tabanlı Sertifika Kontrolü
@@ -119,13 +114,8 @@ The application is designed to help system administrators, IT
 professionals, DevOps engineers and cybersecurity professionals
 investigate certificate-related issues.
 
-```{=html}
-<p align="center">
-```
-`<img width="400" src="https://www.yazilimturkiye.com/wp-content/uploads/2021/08/SertifikaKontrolcusu.jpg" alt="CertificateChecker">`{=html}
-```{=html}
-</p>
-```
+![CertificateChecker](https://www.yazilimturkiye.com/wp-content/uploads/2021/08/SertifikaKontrolcusu.jpg)
+
 ## Features
 
 ### 1. File Certificate Verification
